@@ -19,7 +19,7 @@ window.talk=(()=>{
   search.focus({preventScroll:true});
  }
  function close(){
-  leave();browse(origin);tabs[1].focus({preventScroll:true});
+  leave();if(origin===1||!library[origin]?.length)showShelf();else{browse(origin);tabs[1].focus({preventScroll:true})}
  }
  function choose(v,detail=true){
   if(view==='chat'||!notice.hidden)leave();
@@ -52,7 +52,7 @@ window.talk=(()=>{
   names.replaceChildren(f);names.scrollTop=0;
  }
  function open(previous){
-  if(previous!==1)origin=previous;
+  origin=previous;
   search.value='';selected=null;render();choose(library[1][0],false);
  }
  search.oninput=render;

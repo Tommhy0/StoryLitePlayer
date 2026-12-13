@@ -7,20 +7,40 @@ const StoryFormat=(()=>{
  function check(ok,msg){if(!ok)throw Error(msg)}
  const plain=t=>String(t??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/?(?:b|i|color|size|ruby|u)(?:=[^>]*)?>/gi,'');
  const names=['Angry','Chat','Dot','Exclaim','Heart','Music','Question','Respond','Shy','Surprise','Sweat','Twinkle','Upset','Think','Bulb','Sad','Sigh','Steam','Tear','Zzz'];
+ const transitions={1408872282:'blend',3854440696:'fade',3868567233:'fade_white',3957412172:'left',1127535352:'right',4152299906:'up',3029168926:'down',3344317924:'tiles',1914875660:'circle'};
+ function commands(raw){
+  const cues=[],body=[];
+  for(const line of String(raw??'').split(/\r?\n/)){
+   const [cmd,...args]=line.trim().split(';'),key=cmd.toLowerCase().slice(1);
+   if(!cmd.startsWith('#')){body.push(line);continue}
+   if(['wait','bgshake','fx','zmc','clearst','hidemenu','showmenu'].includes(key))cues.push([key,...args]);
+   else if(/^[1-5]$/.test(key)&&args[0]?.toLowerCase()==='fx')cues.push(['hit',+key,args[1]]);
+   else if(['st','stm','str'].includes(key)&&args.length>=4)cues.push([key,...args.slice(0,3),args.slice(3).join(';')]);
+   else body.push(line);
+  }
+  const screen=cues.filter(c=>['st','stm','str'].includes(c[0])).at(-1);
+  if(screen&&!screen[4]&&body.length)screen[4]=body.splice(0).join('\n');
+  return {text:plain(body.join('\n')),cues};
+ }
  function script(s){
   const cast=list(s.characters),light=list(s.highlightedSlotNums);
   const speaker=cast[s.speakerSlotNum]?.name||'';
-  const actors=cast.map((c,i)=>!c?.name?null:{
-   key:c.name,face:c.faceId,slot:c.endingPos||i,lit:light.length?light.includes(i):i===s.speakerSlotNum,
+  const actors=cast.map((c,i)=>!i||!c?.name?null:{
+   key:c.name,face:c.faceId,slot:c.endingPos||i,from:c.startingPos||i,index:i,order:c.displayOrder,
+   lit:light.length?light.includes(i):i===s.speakerSlotNum,
    emote:names[c.emoticon],action:['','greeting','falldownl','falldownr','shake','stiff','jump','hophop'][c.action],
-   shape:['','sig','black','','near'][c.shapeOverride],enter:c.startingPos<c.endingPos?'ar':c.startingPos>c.endingPos?'al':''
+   shape:['','sig','black','','near'][c.shapeOverride],enter:['','al','ar','a'][c.appear],
+   exit:({4:'dl',5:'dr',6:'d'})[c.appear],effect:c.effect
   }).filter(Boolean);
-  const line={text:plain(s.text),speaker,actors,background:s.bgFriendlyName||s.bgName||'',music:s.bgmId===999?'':s.bgmId||'',
-   sound:s.sound,voice:s.voice,transition:({3854440696:'fade',3868567233:'fade_white'})[s.transition]||'blend',
+  const line={...commands(s.text),speaker,actors,background:s.bgFriendlyName||s.bgName||'',hash:s.bgName,music:s.bgmId===999?'':s.bgmId||'',
+   popup:s.popup,bgEffect:s.bgEffect,sound:s.sound,voice:s.voice,lineId:s.LineId,transition:transitions[s.transition],transitionId:s.transition,
    mode:s.isDialogScript===false?'caption':'dialogue'};
   const rows=[];
-  if(s.placeText)rows.push({...line,text:plain(s.placeText),mode:'place',voice:''});
-  if(line.text||!rows.length)rows.push({...line,sound:rows.length?'':line.sound});
+  if(s.placeText)rows.push({...line,text:plain(s.placeText),mode:'place',voice:'',cues:[]});
+  if(line.text||line.cues.length||!rows.length){
+   if(rows.length){line.sound='';line.transition=undefined;line.actors=actors.map(a=>({...a,emote:'',action:'',enter:'',effect:0}))}
+   rows.push(line);
+  }
   return rows;
  }
  function aa(data,file){
@@ -38,13 +58,14 @@ const StoryFormat=(()=>{
    }else if(kind==='exit'){
     delete item.next;
     const text=n.IsEnding?n.EndText:[n.NeHeader,n.NeTitle].filter(Boolean).join(' · ');
-    if(text)item.lines=[{text:plain(text),mode:'caption'}];
+    if(n.NeScriptDirty&&!n.IsEnding&&(n.NeScriptDirty.text||n.NeScriptDirty.popup||n.NeScriptDirty.bgName))item.lines=script(n.NeScriptDirty);
+    if(text)item.lines.push({text:plain(text),mode:'caption'});
    }else throw Error('未知的 AA 节点类型');
    return item;
   });
   check(start,'找不到 AA 入口');
   const name=data.PreviewTitle||title||data.ProjectName||file;
-  return {version:1,kind:'fan',reader:'老师',title:name,episodes:[{title:name,start,nodes:graph}]};
+  return {version:1,kind:'fan',reader:'老师',project:data.ProjectName||file.replace(/\.aap2?$/i,''),title:name,episodes:[{title:name,start,nodes:graph}]};
  }
  function graph(ep){
   check(typeof ep.title==='string'&&ep.title.trim()&&Array.isArray(ep.nodes),'章节标题或节点缺失');
@@ -100,6 +121,10 @@ const StoryFormat=(()=>{
   const head=await file.slice(0,8).arrayBuffer(),pack=/\.slstory$/i.test(file.name);
   let meta,base=0;
   if(pack){
+   if(head.byteLength===8&&utf8.decode(head.slice(0,4))==='SLS2'){
+    const codec=typeof module!=='undefined'?require('./compiled.js'):Compiled;
+    return codec.open(file,8+new DataView(head).getUint32(4,true));
+   }
    check(head.byteLength===8&&utf8.decode(head.slice(0,4))==='SLS1','无效的 SLStory 文件头');
    base=8+new DataView(head).getUint32(4,true);
    check(base<=file.size&&base<=32*1024*1024+8,'目录损坏或过大');
@@ -145,6 +170,6 @@ const StoryFormat=(()=>{
   }
   return {meta,blob,json,files,file};
  }
- return {open,graph,validate,aa,names};
+ return {open,graph,validate,aa,names,commands,script,transitions};
 })();
 if(typeof module!=='undefined')module.exports=StoryFormat;

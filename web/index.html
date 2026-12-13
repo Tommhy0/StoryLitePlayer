@@ -11,10 +11,14 @@
 <link rel="stylesheet" href="talk.css">
 <link rel="stylesheet" href="main-map.css">
 <link rel="stylesheet" href="shelf.css">
+<link rel="stylesheet" href="performance.css">
+<script defer src="compiled.js"></script>
+<script defer src="resources.js"></script>
 <script defer src="formats.js"></script>
 <script defer src="theme.js"></script>
 <script defer src="packs.js"></script>
 <script defer src="rig.js"></script>
+<script defer src="performance.js"></script>
 <script defer src="stage.js"></script>
 <script defer src="main-map.js"></script>
 <script defer src="player.js"></script>
@@ -96,7 +100,7 @@
 </main>
 <section id="stage" hidden>
  <div id="scene" data-ba-fx="off">
-  <div id="backdrop"></div><div id="actor"></div><div id="veil"></div>
+  <div id="backdrop"></div><div id="weather"></div><div id="actor"></div><div id="cg"></div><div id="overlays"></div><div id="touch" hidden></div><div id="veil"></div>
   <div id="place" hidden></div>
   <div id="dialogue" aria-live="polite"><strong id="speaker"></strong><div id="words"></div><i></i></div>
   <div id="caption" hidden></div>
@@ -148,9 +152,11 @@
  <header><b><i></i> StoryLite</b><button id="preferences" aria-label="播放设置"><svg><use href="#sliders"/></svg> 播放设置</button></header>
  <main>
   <div class="heading"><div><small>STORY LIBRARY</small><h2 id="shelfTitle">故事库</h2></div>
-   <button id="import" class="accent">＋　导入文件</button>
+   <div class="importers"><button id="importFolder">导入文件夹</button><input id="folder" type="file" webkitdirectory multiple hidden>
+   <button id="import" class="accent">＋　导入文件</button></div>
    <input id="files" type="file" accept=".aap,.aap2,.slstory" multiple hidden>
   </div>
+  <label class="rig-option"><input type="checkbox" id="includeRig"> 导入动态立绘 <small>低配设备可跳过，仍保留表情和动作</small></label>
   <div id="status" role="status"></div>
   <div id="books"></div>
   <button id="drop">
@@ -165,10 +171,10 @@
     </g>
     <path fill="#ffca31" d="M32 12l4 10 11 4-11 4-4 11-4-11-11-4 11-4zM192 36l6 13 14 5-14 6-6 14-5-14-14-6 14-5z"/>
    </svg>
-   <strong>拖入故事文件，或点此选择</strong>
+   <strong>拖入故事或文件夹，或点此选择</strong>
    <span>.slstory　/　.aap　/　.aap2</span>
   </button>
-  <footer>所有文件仅在本机读取 · 可同时导入故事和资源包</footer>
+  <footer>首次使用可导入整个 Library 文件夹 · 后续可单独添加剧情</footer>
  </main>
 </section>
 </body></html>

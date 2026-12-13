@@ -55,7 +55,25 @@ internal sealed class Player : Form {
             core.NavigationStarting += (s,e)=> { if(e.Uri!=Origin+"index.html")e.Cancel=true; };
             core.NewWindowRequested += (s,e)=>e.Handled=true;
             core.PermissionRequested += (s,e)=>e.State=CoreWebView2PermissionState.Deny;
-            core.DownloadStarting += (s,e)=>e.Cancel=true;
+            core.DownloadStarting += (s,e)=>{
+                e.Cancel=true;
+                if (!e.DownloadOperation.Uri.StartsWith("blob:"+Origin,StringComparison.Ordinal)
+                    || !e.ResultFilePath.EndsWith(".slstory",StringComparison.OrdinalIgnoreCase)) return;
+                var wait=e.GetDeferral();
+                BeginInvoke((Action)delegate {
+                    try {
+                        using (var dialog=new SaveFileDialog()) {
+                            dialog.FileName=Path.GetFileName(e.ResultFilePath);
+                            dialog.Filter="StoryLite (*.slstory)|*.slstory";
+                            if (dialog.ShowDialog(this)==DialogResult.OK && dialog.FileName.EndsWith(".slstory",StringComparison.OrdinalIgnoreCase)) {
+                                e.ResultFilePath=dialog.FileName;
+                                e.Handled=true;
+                                e.Cancel=false;
+                            }
+                        }
+                    } finally { wait.Complete(); }
+                });
+            };
             core.ContainsFullScreenElementChanged += delegate {
                 if(core.ContainsFullScreenElement) {
                     previous=WindowState;

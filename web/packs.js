@@ -15,6 +15,11 @@ function media(path){
  const url=URL.createObjectURL(pack.blob(key,type));
  urls.set(path,url);return url;
 }
+async function resourceJSON(key){
+ const entry=sources.get(key.toLowerCase());
+ if(!entry)throw Error('未安装资源 '+key);
+ return entry[0].json(entry[1]);
+}
 let aliases,customFont;
 function clearMedia(){
  for(const url of urls.values())URL.revokeObjectURL(url);
@@ -26,9 +31,9 @@ function clearMedia(){
 function mount(primary,extras=[]){
  clearMedia();currentPack=primary;aliases=new Map();
  const faces=Object.create(null),tracks=Object.create(null);
- window.stageAssets={faces,tracks};window.stageEmotions={};
+ window.transitionNames=Object.create(null);window.effectNames=Object.create(null);window.stageAssets={faces,tracks};window.stageEmotions={};
  for(const pack of [...extras,primary]){
-  const d=pack.meta;
+  const d=pack.meta;Object.assign(window.effectNames,d.effectNames);Object.assign(window.transitionNames,d.transitionNames);
   for(const path of pack.files.keys())sources.set(path,[pack,path]);
   const bind=(key,path)=>{
    if(typeof path==='string'&&pack.files.has(path.toLowerCase()))sources.set(key.toLowerCase(),[pack,path]);
@@ -36,9 +41,12 @@ function mount(primary,extras=[]){
   for(const [key,path] of Object.entries(d.backgrounds||{}))bind('bg/'+key+'.jpg',path);
   for(const [key,path] of Object.entries(d.music||{}))bind('music/'+key+'.ogg',path);
   for(const [key,path] of Object.entries(d.sounds||{}))bind('se/'+key,path);
+  for(const [key,path] of Object.entries(d.voices||{}))bind('voices/'+key,path);
+  for(const [key,path] of Object.entries(d.popups||{}))bind('popups/'+key,path);
+  for(const [key,path] of Object.entries(d.effects||{}))bind('effects/'+key,path);
   if(d.stage){
    Object.assign(faces,d.stage.faces);Object.assign(tracks,d.stage.tracks);
-   stageAssets.click=d.stage.click;
+   if(d.stage.click)stageAssets.click=d.stage.click;
   }
   for(const [key,value] of Object.entries(d.characters||{})){
    const id=String(value.id||key);
@@ -59,6 +67,9 @@ function mount(primary,extras=[]){
   const url=media(path);
   if(url)document.documentElement.style.setProperty('--media'+i,'url("'+url+'")');
  });
+ for(const [key,value] of Object.entries(faces)){
+  if(value.motion&&!sources.has('rig/'+key.toLowerCase()+'.json'))faces[key]={...value,motion:false};
+ }
  const url=media('ui/AnthropicSans-Roman-Variable.woff2');
  if(url){
   customFont=new FontFace('Anthropic Sans','url("'+url+'")',{weight:'300 800'});
@@ -73,25 +84,34 @@ function storyRows(ep){
   while(id){
    const n=graph.get(id);
    for(const line of n.lines||[]){
-    const bg=String(line.background??last[3]),music=String(line.music??last[5]);
+    let bg=String(line.background??last[3]);
+    if(line.hash&&!sources.has('bg/'+bg.toLowerCase()+'.jpg'))bg=String(line.hash);
+    const music=String(line.music??last[5]);
     const fx={slots:[],se:[],text:line.speed};
-    if(line.transition)fx.t=[line.transition,line.transition==='blend'?500:1000];
-    for(const sound of [line.sound,line.voice])if(sound&&sources.has('se/'+String(sound).toLowerCase()))fx.se.push([String(sound),0]);
+    Direction.apply(fx,line,last[7],bg!==last[3]);
+    if(line.transition)fx.t=[line.transition,['blend','fade','fade_white'].includes(line.transition)?500:1000];
+    else if(line.transitionId&&window.transitionNames[line.transitionId])fx.t=window.transitionNames[line.transitionId];
+    if(line.sound)fx.se.push([String(line.sound),0]);
+    fx.voice=[line.voice,line.lineId].find(id=>id&&(sources.has('voices/'+String(id).toLowerCase())||sources.has('se/'+String(id).toLowerCase())));
     for(const [i,a] of (line.actors||[]).entries()){
      const k=aliases.get(a.key)?.id||a.key,face=String(a.face||'01');
      const key=stageAssets.faces[k+'@'+face]?k+'@'+face:k;
      if(!stageAssets.faces[key]||!sources.has('cast/'+key.toLowerCase()+'.webp'))continue;
-     if(a.shape==='near')fx.near=i+1;
+     const index=a.index||i+1;
+     if(a.exit){(fx.exit??=Object.create(null))[key]=a.exit;continue}
+     if(a.shape==='near')fx.near=index;
+     if(a.emote)fx.se.push(['SFX_Emoticon_Motion_'+a.emote,0]);
+     if(a.effect)(fx.hit??={})[index]=a.effect;
      const p=Number.isInteger(a.slot)&&a.slot>=1&&a.slot<=5?a.slot:3;
-     fx.slots.push([i+1,key,face,p,a.shape,a.enter,typeof a.action==='string'?a.action:'',a.emote,a.lit??(a.key===line.speaker)]);
+     fx.slots.push([index,key,face,p,a.shape,a.enter,typeof a.action==='string'?a.action:'',a.emote,a.lit??(a.key===line.speaker),a.order,a.from]);
     }
     const who=aliases.get(line.speaker)?.name||String(line.speaker||'');
-    last=[line.mode==='caption'?'s':line.mode==='place'?'p':'d',line.text,who,bg,'',music,'',fx];
+    last=[!line.text?'fx':line.mode==='caption'?'s':line.mode==='place'?'p':'d',line.text,who,bg,'',music,'',fx];
     rows.push(last);
    }
    if(n.options){
     const keep=last[7].slots?.map(s=>[...s.slice(0,5),'','','',0]);
-    rows.push(['q',n.options.map(o=>[o.text,()=>walk(o.to,last),o.default]),'',last[3],'',last[5],'',{slots:keep}]);
+    rows.push(['q',n.options.map(o=>[o.text,()=>walk(o.to,last),o.default]),'',last[3],'',last[5],'',{...Direction.inherit(last[7]),slots:keep}]);
     break;
    }
    id=n.next;

@@ -13,7 +13,7 @@ window.portraits=(()=>{
   if(cache.has(id))return cache.get(id);
   const p=new Promise(resolve=>{
    jobs.set(id,data=>{jobs.delete(id);resolve(data)});
-   currentPack.json('rig/'+id+'.json').then(([name,mesh,url])=>{
+   resourceJSON('rig/'+id+'.json').then(([name,mesh,url])=>{
     if(name!==id||!/^data:image\/webp;base64,/.test(url))throw Error('Invalid rig');
     window.receiveRig(name,mesh,url);
    }).catch(()=>jobs.get(id)?.(null));

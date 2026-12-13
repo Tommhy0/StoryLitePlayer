@@ -39,6 +39,7 @@ async function browse(id,restore=false){
  const turn=++token,previous=cat;cat=id;vol=null;
  if(id!==1)change('home');
  tabs.forEach((b,i)=>{
+  b.hidden=!library[i]?.length;
   b.setAttribute('aria-pressed',String(id===i));
   if(id===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  });
@@ -124,7 +125,7 @@ function paginate(rows){
  const limit=innerWidth<=540||innerHeight<490?54:94;
  return rows.flatMap(row=>{
   if(row[0]==='q')return [[row[0],row[1].map(([q,ans,def])=>[q,typeof ans==='function'?ans:paginate(ans),def]),...row.slice(2)]];
-  if(row[1].length<=limit)return [row];
+  if(row[1].length<=limit||/\[(?:ruby=|size=|[0-9a-f]{6})/i.test(row[1]))return [row];
   const parts=[];let rest=row[1];
   while(rest.length>limit){
    let n=limit;
@@ -133,7 +134,7 @@ function paginate(rows){
    parts.push([row[0],rest.slice(0,n),...row.slice(2)]);rest=rest.slice(n);
   }
   parts.push([row[0],rest,...row.slice(2)]);
-  for(const part of parts.slice(1))part[7]={slots:row[7]?.slots?.map(s=>[...s.slice(0,5),'','','',s[8]]),near:row[7]?.near};
+  for(const part of parts.slice(1))part[7]={...Direction.inherit(row[7]||{}),slots:row[7]?.slots?.map(s=>[...s.slice(0,5),'','','',s[8]]),near:row[7]?.near};
   return parts;
  });
 }
@@ -145,9 +146,24 @@ function setAuto(on){
  $('auto').textContent=on?'暂停':'自动';if(on)schedule();
 }
 function schedule(){
- clearTimeout(timer);if(!auto||document.hidden||theatre.settings.open||pos>=lines.length)return;
- const r=lines[pos];if(r[0]==='q')return;
- timer=setTimeout(next,r[0]==='p'?1500:Math.min(18000,Math.max(2100,1050+r[1].length*145)));
+ clearTimeout(timer);
+ if(view!=='stage'||document.hidden||theatre.settings.open||pos>=lines.length)return;
+ const r=lines[pos],fx=r[7]||{};
+ if(r[0]==='fx'&&!fx.touch&&(fx.wait!=null||!fx.screens?.length&&!fx.popup)){
+  timer=setTimeout(next,fx.wait??(fx.zoom?.[3]||fx.shake&&380||fx.t?.[1]||80));return;
+ }
+ if(!auto)return;
+ if(r[0]==='q'){
+  const i=r[1].findIndex(o=>o[2]);
+  if(i>=0)timer=setTimeout(()=>answer(i),1700);
+  return;
+ }
+ const advance=()=>{
+  const voice=theatre.status().voice;
+  if(fx.voice&&!voice.paused&&!voice.ended){timer=setTimeout(advance,140);return}
+  next();
+ };
+ timer=setTimeout(advance,Math.max(fx.wait||0,r[0]==='p'?1500:Math.min(18000,Math.max(2100,1050+r[1].length*145))));
 }
 function next(){
  if(view!=='stage'||pos>=lines.length||lines[pos][0]==='q')return;
@@ -157,18 +173,22 @@ function next(){
 function undo(){
  if(choiceTimer!==null){clearTimeout(choiceTimer);choiceTimer=null;show(true);return}
  if(!steps.length)return;setAuto(false);
- const [idx,inserted]=steps.pop();
- if(inserted)lines.splice(idx+1,inserted);
- pos=idx;show(true);
+ do{
+  const [idx,inserted]=steps.pop();
+  if(inserted)lines.splice(idx+1,inserted);
+  pos=idx;
+ }while(steps.length&&lines[pos][0]==='fx'&&lines[pos][7]?.wait!=null);
+ show(true);
 }
 function answer(i){
  const r=lines[pos];if(!r||r[0]!=='q'||choiceTimer!==null)return;
+ clearTimeout(timer);
  const [text,branch]=r[1][i];
  const after=typeof branch==='function'?paginate(branch()):branch;
  const keep=r[7]?.slots?.map(s=>[...s.slice(0,5),'','','',0]);
  choiceTimer=theatre.choose(options,i,()=>{
   choiceTimer=null;
-  const reply=['d',text,customStory?(currentPack.meta.reader||'我'):'老师',r[3],'',r[5],'',{slots:keep}];
+  const reply=['d',text,customStory?(currentPack.meta.reader||'我'):'老师',r[3],'',r[5],'',{...Direction.inherit(r[7]||{}),slots:keep}];
   lines.splice(pos+1,0,reply);
   for(let j=0;j<after.length;j+=2048)lines.splice(pos+2+j,0,...after.slice(j,j+2048));
   steps.push([pos,after.length+1]);pos++;show();
@@ -192,9 +212,11 @@ function show(skip=false){
  if(kind==='q'){
   options.hidden=false;
   text.forEach(([label,,def],i)=>{
-   const b=button(label,()=>answer(i),def?'choice recommended':'choice');b.style.setProperty('--delay',Math.min(5,i)*42+'ms');options.append(b);
+   const b=button('',()=>answer(i),def?'choice recommended':'choice');if(!Direction.rich(b,label))b.textContent=label;b.style.setProperty('--delay',Math.min(5,i)*42+'ms');options.append(b);
   });
   options.scrollTop=0;
+ }else if(kind==='fx'){
+  // Command-only frame, no empty speech panel.
  }else if(kind==='p'){
   $('place').textContent=text;$('place').hidden=false;
  }else if(kind==='s'){

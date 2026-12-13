@@ -38,3 +38,43 @@ test('AAP uses ordered links. AAP2 uses explicit IDs.',async()=>{
   assert.deepEqual(opts.map(o=>o.to),['b','a']);assert.ok(opts[1].default);
  }
 });
+
+const compiled=require('../web/compiled.js'),tree=require('../web/resources.js');
+test('SLS2 indexes chapters lazily and preserves explicit branch targets',async()=>{
+ const ep={title:'E',start:'a',nodes:[
+  {id:'a',options:[{text:'1',to:'b',default:true},{text:'2',to:'c'}]},
+  {id:'b',lines:[{text:'ok'}],next:'c'},{id:'c',lines:[{text:'end'}]}
+ ]};
+ const data=await compiled.compile({...story,episodes:[ep,ep,ep]});
+ const p=await F.open(new File([data],'story.slstory'));
+ assert.equal(p.files.size,0);assert.equal(p.cache.size,0);
+ assert.deepEqual(compiled.plan(await p.episode(0)),compiled.plan(ep));
+ await p.episode(1);await p.episode(2);
+ assert.equal(p.cache.size,2);
+ await assert.rejects(F.open(new File([data.slice(0,-1)],'short.slstory')));
+ const corrupt=new Uint8Array(await data.arrayBuffer());corrupt[corrupt.length-5]^=1;
+ const damaged=await F.open(new File([corrupt],'broken.slstory'));
+ await damaged.episode(0);
+ await assert.rejects(damaged.episode(2));
+});
+test('compiler rejects inline resources and invalid command graphs',async()=>{
+ const d=structuredClone(story);
+ d.episodes[0].nodes[0].lines[0].background='data:image/jpeg;base64,aaaa';
+ await assert.rejects(compiled.compile(d));
+ d.episodes[0].nodes[0].next='0';
+ await assert.rejects(compiled.compile(d));
+});
+test('AA direction fields, full-width stage coordinates and exit remain distinct',()=>{
+ const [r]=F.script({text:'#stm;[0,75];serial;85;title\n#bgshake\n#3;fx;shot\n#wait;20',characters:[{name:'narrator'},{name:'actor',startingPos:1,endingPos:3,appear:4,emoticon:0}],transition:3957412172});
+ assert.equal(r.text,'');assert.equal(r.cues.length,4);assert.equal(r.cues[0][4],'title');
+ assert.equal(r.actors[0].exit,'dl');assert.equal(r.actors[0].emote,'Angry');
+ assert.equal(r.actors.length,1);assert.equal(r.transition,'left');
+ assert.equal(Object.keys(F.transitions).length,9);
+});
+test('shared resource cache retains original bytes and voice keys',async()=>{
+ const record={name:'R',entries:[['voices/X.wav',new File(['abc'],'X.wav')],['bg/B.jpg',new File(['123'],'B.jpg')]]};
+ const p=await tree.open(tree.cache(record));
+ assert.equal(p.meta.voices.X,'voices/X.wav');
+ assert.equal(await p.blob('bg/b.jpg','image/jpeg').text(),'123');
+ assert.equal(await p.blob('voices/x.wav','audio/wav').text(),'abc');
+});

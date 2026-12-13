@@ -87,8 +87,11 @@ function createMainMap(){
  };
  track.onpointerup=track.onpointercancel=()=>{drag=null};
  function open(){
-  const vs=library[0].filter(v=>half(v)===part),intro=vs.shift();
+  if(!library[0].some(v=>half(v)===part))part=1-part;
+  const vs=library[0].filter(v=>half(v)===part);
+  const intro=vs[0]?.key==='0'||vs[0]?.key.endsWith('序章')?vs.shift():null;
   const pre=$('prelude'),swap=$('part');
+  pre.hidden=!intro;swap.hidden=!library[0].some(v=>half(v)!==part);
   pre.innerHTML=icon('book');pre.append(intro?.name||'序章');
   pre.onclick=()=>{last=pre;if(part)select(intro);else{vol=intro;play(vol.items[0],pre)}};
   swap.textContent=part?'前往第一部':'前往第二部';swap.insertAdjacentHTML('beforeend',icon('arrow'));

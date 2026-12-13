@@ -3,7 +3,7 @@ window.theatre=(()=>{
  const el=id=>document.getElementById(id),stage=el('stage'),root=el('actor'),bg=el('backdrop'),veil=el('veil');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const light=navigator.hardwareConcurrency<=4||navigator.deviceMemory<4;
- const cfg={speed:reduced?0:32,choice:!reduced,cast:!reduced,live:!reduced&&!light,trans:!reduced,camera:!reduced&&!light,bgm:30,se:54};
+ const cfg={speed:reduced?0:32,choice:!reduced,cast:!reduced,live:!reduced&&!light,trans:!reduced,camera:!reduced&&!light,weather:!reduced&&!light,bgm:30,se:54};
  try{Object.assign(cfg,JSON.parse(localStorage.getItem('storylite-playback-2')||'{}'))}catch{}
  const settings=el('settings'),controls=el('controls');
  const groups=el('groups');
@@ -15,7 +15,7 @@ window.theatre=(()=>{
  ['演出','声音'].forEach((label,i)=>{
   const b=document.createElement('button');b.textContent=label;b.onclick=()=>selectGroup(i);groups.append(b);
  });
- for(const [id,label,max] of [['speed','文字速度',65],['choice','选项动效'],['cast','人物动作与表情符号'],['live','动态立绘与眨眼'],['trans','背景转场'],['camera','镜头平移与震动'],['bgm','背景音乐',100],['se','剧情音效',100]]){
+ for(const [id,label,max] of [['speed','文字速度',65],['choice','选项动效'],['cast','人物动作与表情符号'],['live','动态立绘与眨眼'],['trans','背景转场'],['camera','镜头平移与震动'],['weather','环境特效'],['bgm','背景音乐',100],['se','剧情音效',100]]){
   const l=document.createElement('label'),input=document.createElement('input'),value=document.createElement('output');
   l.dataset.group=id==='bgm'||id==='se'?1:0;
   l.append(Object.assign(document.createElement('span'),{textContent:label}));input.id='opt-'+id;input.type=max?'range':'checkbox';
@@ -30,7 +30,7 @@ window.theatre=(()=>{
    try{localStorage.setItem('storylite-playback-2',JSON.stringify(cfg))}catch{}
    syncVolume();stage.classList.toggle('plain',!cfg.choice);
    if(id==='speed'&&!cfg.speed)finishText();
-   if(id==='live'||id==='cast')redraw();
+   if(id==='live'||id==='cast'||id==='weather')redraw();
    if(id==='camera'&&!cfg.camera){
     cancel(bg);
     for(const image of bg.querySelectorAll('img')){cancel(image);image.style.transform=''}
@@ -73,6 +73,7 @@ window.theatre=(()=>{
  },true);
  function syncVolume(){
   for(const p of players){p.muted=muted;p.volume=Math.min(1,p.gain*cfg.bgm*(p.cue?.[2]??1)/100)}
+  voice.muted=muted;voice.volume=cfg.se/100;
   for(const s of sounds){s.muted=muted;s.volume=cfg.se/100*(s.level??1)}
  }
  function song(id){
@@ -98,13 +99,19 @@ window.theatre=(()=>{
  }
  function effect(file,level=1){
   if(!file||!cfg.se||muted||document.hidden)return;
-  const s=sounds[sfxCursor++%sounds.length];s.pause();s.level=level;const url=media('se/'+file);if(!url)return;s.src=url;
+  const url=media('se/'+file);if(!url)return;
+  const s=sounds[sfxCursor++%sounds.length];s.pause();s.level=level;s.src=url;
   s.volume=level*cfg.se/100;playAudio(s);
  }
  function cancelEffects(){for(const t of delayed)clearTimeout(t);delayed=[]}
+ const voice=new Audio();
  function cueAudio(r,silent){
+  voice.pause();voice.removeAttribute('src');voice.load();
   cancelEffects();song(r[5]);
   if(silent)return;
+  const id=r[7]?.voice;
+  const clip=id&&(media('voices/'+id)||media('se/'+id));
+  if(clip&&!document.hidden){voice.src=clip;voice.volume=cfg.se/100;voice.muted=muted;playAudio(voice)}
   let next=0;
   for(const [file,delay] of r[7]?.se||[]){
    const ms=Math.max(next,delay);next=ms+95;
@@ -114,8 +121,8 @@ window.theatre=(()=>{
  }
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
-   cancelEffects();for(const s of [...sounds,...players])s.pause();
-  }else if(track)playAudio(players[current]);
+   cancelEffects();for(const s of [voice,...sounds,...players])s.pause();
+  }else{if(track)playAudio(players[current]);if(voice.currentTime>0&&!voice.ended)playAudio(voice)}
  });
  // Reserve the final line wrapping before the first glyph appears.
  let typeTimer=0,complete=null;
@@ -127,6 +134,20 @@ window.theatre=(()=>{
   finishText();box.replaceChildren();box.hidden=false;
   const body=document.createElement('span');body.className='copy';box.append(body);
   const speed=skip||mode==='instant'?0:cfg.speed;
+  const styled=Direction.rich(body,text);
+  if(styled){
+   if(!speed)return;
+   if(mode==='smooth'){body.animate([{opacity:0},{opacity:1}],500);return}
+   const start=performance.now();
+   stage.classList.add('typing');
+   complete=()=>{stage.classList.remove('typing');styled.draw(styled.length)};
+   function draw(){
+    const n=Math.floor((performance.now()-start)/speed);
+    if(n>=styled.length){finishText();return}
+    styled.draw(n);typeTimer=setTimeout(draw,speed);
+   }
+   draw();return;
+  }
   if(!speed||!text){body.textContent=text;return}
   if(mode==='smooth'){
    body.textContent=text;body.animate([{opacity:0},{opacity:1}],500);return
@@ -165,15 +186,28 @@ window.theatre=(()=>{
   const old=bg.lastElementChild;
   for(const i of [...bg.children])if(i!==old)i.remove();
   if(old){cancel(old);old.classList.remove('tiles')}
-  cancel(veil);bg.append(plate);
+  cancel(veil);veil.classList.remove('tiles');bg.append(plate);
   if(!old||skip||!cfg.trans){old?.remove();return}
-  const [kind,len]=fx.t||['blend',500],ms=Math.min(1100,Math.max(370,len*(kind==='blend'?1:1.3)));
+  const [kind,len]=fx.t||['blend',500],ms=Math.min(1100,Math.max(250,len));
   let frames=[{opacity:0},{opacity:1}];
   const swipes={1:'inset(0 100% 0 0)',2:'inset(0 0 0 100%)',3:'inset(0 0 100% 0)',4:'inset(100% 0 0 0)',6:'circle(0% at 50% 50%)'};
-  if(swipes[kind]&&!light)frames=[{clipPath:swipes[kind]},{clipPath:kind==='6'?'circle(75% at 50% 50%)':'inset(0 0 0 0)'}];
+  if(['left','right','up','down'].includes(kind)){
+   const [x,y]=({left:[100,0],right:[-100,0],up:[0,100],down:[0,-100]})[kind];
+   frames=[{transform:'translate('+x+'%,'+y+'%)'},{transform:'none'}];
+   play(old,[{transform:'none'},{transform:'translate('+(-x)+'%,'+(-y)+'%)'}],ms,'ease-in-out');
+  }else if(kind==='circle'||kind==='tiles'){
+   veil.style.background='black';
+   const tiled=kind==='tiles'&&!!CSS.registerProperty;
+   veil.classList.toggle('tiles',tiled);
+   const mask=tiled?[{'--radius':'0%'},{'--radius':'100%',offset:.5},{'--radius':'0%'}]:
+    [{clipPath:'circle(0%)'},{clipPath:'circle(76%)',offset:.5},{clipPath:'circle(0%)'}];
+   const close=play(veil,mask.map(v=>({...v,opacity:1})),ms,'ease-in-out');
+   close.onfinish=()=>veil.classList.remove('tiles');
+   frames=[{opacity:0},{opacity:0,offset:.49},{opacity:1,offset:.5},{opacity:1}];
+  }else if(swipes[kind]&&!light)frames=[{clipPath:swipes[kind]},{clipPath:kind==='6'?'circle(75% at 50% 50%)':'inset(0 0 0 0)'}];
   else if(kind==='5'&&!light&&CSS.registerProperty){
    plate.classList.add('tiles');frames=[{'--radius':'0%'},{'--radius':'100%'}];
-  }else if(kind==='fade_white'||(kind==='fade'&&len>=1000)){
+  }else if(kind==='fade_white'||(kind==='fade')){
    veil.style.background=kind==='fade_white'?'white':'black';
    play(veil,[{opacity:0},{opacity:1,offset:.45},{opacity:1,offset:.51},{opacity:0}],ms,'ease-in-out');
    frames=[{opacity:0},{opacity:0,offset:.44},{opacity:1,offset:.5},{opacity:1}];
@@ -182,23 +216,24 @@ window.theatre=(()=>{
   a.onfinish=()=>{old.remove();plate.classList.remove('tiles')};
  }
  function moveCamera(plate,fx,skip){
-  if(!plate||!cfg.camera||skip)return;
+  if(!plate||!cfg.camera)return;
   const [x,y,size,ms]=fx.zoom||[];
+  if(!size&&skip)plate.firstElementChild.style.transform='';
   if(size&&Number.isFinite(ms)){
-   const scale=Math.max(1,Math.min(1.65,2960/Math.max(1100,size)));
-   const dx=Math.max(-7,Math.min(7,-x/90)),dy=Math.max(-7,Math.min(7,y/90));
+   const scale=Math.max(1,Math.min(6,2960/Math.max(200,size)));
+   const dx=Math.max(-100,Math.min(100,-x/29.6*scale)),dy=Math.max(-100,Math.min(100,y/29.6*scale*innerWidth/innerHeight));
    const t='translate('+dx+'%,'+dy+'%) scale('+Math.max(scale,1+Math.max(Math.abs(dx),Math.abs(dy))*.02)+')';
    const image=plate.firstElementChild;
-   if(ms>0)play(image,[{transform:image.style.transform||'none'},{transform:t}],Math.min(ms,4500),'ease-in-out');
+   if(!skip&&ms>0)play(image,[{transform:image.style.transform||'none'},{transform:t}],Math.min(ms,60000),'ease-in-out');
    image.style.transform=t;
   }
-  if(fx.shake)play(bg,[{transform:'none'},{transform:'scale(1.04) translate(-1%,.7%)'},{transform:'scale(1.04) translate(1%,-.55%)'},{transform:'scale(1.03) translate(-.5%,.4%)'},{transform:'none'}],370);
+  if(!skip&&fx.shake)play(bg,[{transform:'none'},{transform:'scale(1.04) translate(-1%,.7%)'},{transform:'scale(1.04) translate(1%,-.55%)'},{transform:'scale(1.03) translate(-.5%,.4%)'},{transform:'none'}],370);
  }
  function background(id,fx,skip){
   const ticket=++bgTicket;
-  if(lastBG===id){
+  if(lastBG===id&&!(fx.t&&['left','right','up','down','tiles','circle'].includes(fx.t[0]))){
    const [kind,len]=fx.t||[];
-   if(!skip&&cfg.trans&&(kind==='fade_white'||kind==='fade'&&len>=1000)){
+   if(!skip&&cfg.trans&&(kind==='fade_white'||kind==='fade')){
     cancel(veil);veil.style.background=kind==='fade_white'?'white':'black';
     play(veil,[{opacity:0},{opacity:1},{opacity:0}],Math.min(len,950),'ease-in-out');
    }
@@ -317,7 +352,7 @@ window.theatre=(()=>{
   for(const o of actors.values())if(!targetKeys.has(o.k)){o.skin.dataset.live='0';o.skin.rig?.dispose()}
   const used=new Set();
   for(const s of slots){
-   const [i,k,f,p,shape,entry,action,em,hot]=s;
+   const [i,k,f,p,shape,entry,action,em,hot,order,from]=s;
    if(!stageAssets.faces[k])continue;
    const key=used.has(k)?k+'#'+i:k;used.add(k);active.add(key);
    let o=actors.get(key);const fresh=!o;
@@ -325,11 +360,14 @@ window.theatre=(()=>{
    const {wrap,body,skin}=o,bright=!lit||!!hot;
    const pos=50+slotOffsets[p]*100;
    cancel(body);cancel(wrap);
-   if(motion&&fresh){
+   if(motion&&fresh&&from&&from!==p&&!entry&&slotOffsets[from]!=null){
+    play(wrap,[{left:(50+slotOffsets[from]*100)+'%'},{left:pos+'%'}],375,'ease-in-out');
+   }else if(motion&&(fresh||entry)){
     const d=entry==='ar'?-1:entry==='al'?1:0;
     play(wrap,[{opacity:0,transform:'translateX(calc(-50% + '+d*45+'vw))'},{opacity:1,transform:'translateX(-50%)'}],d?420:235);
    }else if(motion&&o.pos!==pos)play(wrap,[{left:o.pos+'%'},{left:pos+'%'}],375,'ease-in-out');
-   o.pos=pos;wrap.style.left=pos+'%';wrap.style.zIndex=(bright?6:3)-Math.abs(p-3);
+   o.pos=pos;wrap.style.left=pos+'%';wrap.style.zIndex=(bright?6:3)-Math.abs(p-3)+Math.max(0,Math.min(20,(order||1)-1))*10;
+   if(motion&&fx.hit?.[i])Direction.hit(skin,fx.hit[i]);
    wrap.classList.toggle('center',p===3);
    wrap.style.setProperty('--side',p-3);
    wrap.classList.toggle('dim',!bright);wrap.classList.toggle('near',i===fx.near);
@@ -353,7 +391,8 @@ window.theatre=(()=>{
  }
  function show(row,skip,nextRows){
   const fx=row[7]||{};
-  redraw=()=>cast(fx,true);
+  Direction.show(fx,skip,cfg);
+  redraw=()=>{cast(fx,true);Direction.show(fx,true,cfg)};
   background(row[3],fx,skip);cast(fx,skip);cueAudio(row,skip);
   clearTimeout(preload);
   preload=setTimeout(()=>{
@@ -370,8 +409,8 @@ window.theatre=(()=>{
   },85);
  }
  function reset(){
-  finishText();bgTicket++;lastBG='';clearTimeout(preload);cancelEffects();clearInterval(fadeTimer);
-  for(const s of [...sounds,...players]){s.pause();s.removeAttribute('src');s.load();s.gain=0}
+  Direction.reset();emoteTracks.clear();finishText();bgTicket++;lastBG='';clearTimeout(preload);cancelEffects();clearInterval(fadeTimer);
+  for(const s of [voice,...sounds,...players]){s.pause();s.removeAttribute('src');s.load();s.gain=0}
   for(const o of actors.values())clearMark(o);
   track=0;current=-1;portraits.clear();actors.clear();images.clear();leaving.clear();
   root.replaceChildren();bg.replaceChildren();cancel(veil);cancel(bg);redraw=()=>{};
@@ -389,9 +428,10 @@ window.theatre=(()=>{
   return setTimeout(commit,375);
  }
  function end(){
+  Direction.reset();voice.pause();
   for(const o of actors.values())clearMark(o);
   cancelEffects();song(0);clearTimeout(preload);
   for(const s of sounds)s.pause();
  }
- return {show,reset,end,choose,finishText,type,settings,cfg,muted(v){muted=v;syncVolume()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds}}};
+ return {show,reset,end,choose,finishText,type,settings,cfg,muted(v){muted=v;syncVolume()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice}}};
 })();

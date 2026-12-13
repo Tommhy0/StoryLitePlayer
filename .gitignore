@@ -8,6 +8,7 @@
 !/web/index.html
 !/windows/
 !/windows/Player.cs
+!/windows/compile.cjs
 !/windows/build.ps1
 !/tests/
 !/tests/formats.test.js
