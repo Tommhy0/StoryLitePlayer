@@ -1,0 +1,97 @@
+/* Reader adaptation of U1805/momotalk's MomoTalk theme. */
+#mt{--pink:#fc96ab;--gray:#4b5a6f;--active:#e1e7ec;--rail:75px;--top:60px;--avatar:clamp(52px,5.3vw,75px);--pad:clamp(15px,1.6vw,25px);--gap:clamp(10px,1vw,15px);--type:clamp(16px,1.33vw,20px);position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#e6f3ff38,#f3f8ff59),var(--media11,none) center/cover;color:#2a323e}
+.mt-frame{display:grid;width:clamp(950px,82vw,1570px);height:84dvh;max-width:96vw;max-height:1060px;grid-template-columns:var(--rail) minmax(310px,42fr) minmax(0,58fr);grid-template-rows:var(--top) minmax(0,1fr);border-radius:10px;overflow:hidden;box-shadow:0 4px 12px #2d23423d;background:white;animation:mtOpen .32s ease-out}
+@keyframes mtOpen{from{opacity:0;transform:scale(.94)}}
+#mt button{border:none;background:transparent;box-shadow:none;font-weight:500}
+#mt button:focus-visible{outline:3px solid #ffb342;outline-offset:-3px}
+.mt-top{grid-column:1/-1;display:flex;align-items:center;background:var(--pink);color:white;padding:0 16px;gap:10px}
+.mt-top .mt-logo{width:42px;height:42px}
+.mt-top b{font-size:32px;font-weight:850;letter-spacing:-.045em}
+.mt-top button,.mt-rail button,#chatBack,#mtBack{display:grid;place-items:center;width:44px;height:44px;font-size:20px}
+#mtFull{margin-left:auto}
+.mt-top button svg{stroke-width:2.5}
+#mt .mt-top button:hover{background:#ffffff28;border-radius:8px}
+.mt-rail{grid-area:2/1;display:flex;flex-direction:column;background:var(--gray);color:white}
+#mt .mt-rail button{width:100%;height:var(--rail);font-size:29px;opacity:.58}
+#mt .mt-rail button[aria-pressed=true],#mt .mt-rail button:hover{opacity:1;background:#68788f}
+#mtExit{margin-top:auto}
+#mtDirectory{grid-area:2/2;background:#f3f7f8;display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--active)}
+.mt-filter{display:flex;align-items:center;gap:16px;padding:0 21px 0 16px;height:75px;border-bottom:2px solid var(--active);flex:none}
+.mt-filter label{position:relative;display:flex;align-items:center;flex:1;min-width:0}
+.mt-filter svg{position:absolute;left:12px;color:#87929e;width:19px;pointer-events:none}
+#mtSearch{width:100%;height:40px;min-width:0;border:2px solid #dce5ec;border-radius:24px;padding:0 10px 0 36px;background:white;font-size:16px}
+#mtSearch:focus{border-color:#ffb342;outline:none}
+#mt #mtOrder{height:40px;background:white;box-shadow:0 2px 4px #2d234233;transform:skew(-15deg);padding:0 14px;border-radius:5px;position:relative}
+#mtOrder span{display:block;transform:skew(15deg);font-size:15px;font-weight:650}
+#mtOrder:after{content:"";position:absolute;right:5px;top:5px;border:4px solid transparent;border-right-color:#4c5b70;border-top-color:#4c5b70}
+#mtNames,#mtProfile,#feed{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c4cdd5 transparent;min-height:0}
+#mtNames p{text-align:center;color:#68788f}
+#mt .student{display:grid;grid-template-columns:var(--avatar) minmax(0,1fr) auto;align-items:center;gap:var(--gap);width:100%;padding:14px var(--pad);border-bottom:1px solid #dfe6ea;text-align:left;color:#2a323e}
+#mt .student[aria-pressed=true],#mt .student:hover,#mt #mtOrder:hover{background:var(--active)}
+#mt .student img,#mt .avatar,#mtCard img{display:block;width:var(--avatar);height:var(--avatar);object-fit:cover;border-radius:50%;background:#e1e7ec}
+.mt-label{display:grid;gap:6px;min-width:0}
+.mt-label strong{font-size:clamp(16px,1.4vw,21px);font-weight:650;overflow-wrap:anywhere}
+.mt-label small{font-size:clamp(13px,1.1vw,17px);color:#697786;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt-count{font-size:14px;color:#627484;white-space:nowrap}
+#mtProfile,#chat{grid-area:2/3;background:white;min-width:0;position:relative}
+#mtProfile{padding:0 clamp(16px,2vw,40px) 20px}
+#mtBack{display:none}
+#mtCard{display:flex;flex-direction:column;align-items:center;gap:5px;padding:clamp(18px,3vh,40px) 0}
+#mtCard img{width:clamp(86px,14vh,150px);height:auto;aspect-ratio:1;box-shadow:0 0 3px #0006;margin-bottom:6px}
+#mtCard b{font-size:clamp(20px,1.6vw,25px)}
+#mtCard span{font-size:16px;color:#6c7d8f}
+#mtEpisodes{display:grid;gap:8px}
+#mt .episode{width:100%;background:#fff1f4;border:1px solid #f4d1d9;border-radius:9px;display:flex;align-items:center;text-align:left;gap:14px;min-height:54px;padding:10px 15px;font-size:var(--type);font-weight:600}
+#mt .episode small{color:#995370;margin:0;font-size:.83em;padding:0;white-space:nowrap}
+#mt .episode span{flex:1;overflow-wrap:anywhere}
+#mt .episode svg{color:#ec839d}
+#mt .episode:hover{background:#ffdee6}
+#chat{display:flex;flex-direction:column;min-height:0}
+#chat header{display:flex;align-items:center;gap:10px;min-height:60px;border-bottom:1px solid #e1e7ec;padding:0 14px}
+#mt #chatBack{color:var(--gray);flex:none}
+#contact{display:flex;align-items:baseline;gap:12px;overflow:hidden}
+#contact span{font-size:19px;font-weight:700;white-space:nowrap}
+#contact small{font-size:15px;color:#677689;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#feed{flex:1;cursor:pointer;overflow-x:hidden;padding:5px 0 12px;font-size:var(--type)}
+#messages>div{display:flex;align-items:flex-start;gap:var(--gap);padding:0 var(--pad);margin-top:10px;animation:arrive .14s ease-out}
+#messages .avatar{margin-top:5px}
+#messages .grouped{padding-left:calc(var(--pad) + var(--avatar) + var(--gap));margin-top:0}
+#messages .you{justify-content:flex-end;text-align:left}
+#messages .chapter{justify-content:center;background:#e1e7ec;margin:10px var(--pad);padding:7px;font-size:.92em;border-radius:8px;color:#394350}
+.bubble{min-width:0;max-width:90%;overflow-wrap:anywhere}
+.bubble b{display:flex;align-items:center;min-height:1.8em;font-size:1em;font-weight:500}
+.bubble p{position:relative;white-space:pre-wrap;font-weight:500;line-height:1.5;width:fit-content;margin:0 0 5px;padding:5px 10px;background:#4b5a6f;color:#ecf2fb;border-radius:8px}
+.you p{background:#4a8ac6}
+.avatar+.bubble p:before,.you p:after{content:"";position:absolute;top:10px;left:-11px;border:6px solid transparent;border-right-color:#4b5a6f}
+.you p:after{left:auto;right:-11px;border-right-color:transparent;border-left-color:#4a8ac6}
+.bubble img{display:block;max-width:100%;max-height:min(200px,32vh);margin-bottom:5px;padding:5px 10px;border:2px solid #cdd3dc;border-radius:8px}
+#reply:empty{display:none}
+#reply{margin:10px var(--pad) 8px calc(var(--pad)*1.65);cursor:default}
+#reply>div{display:flex;flex-direction:column;align-items:center;border-radius:10px;border:1px solid #cdd3dc;background:#f3f7f8 var(--media12,none) right top/260px auto no-repeat}
+#reply>div.bond{background:#ffedf1 var(--media13,none) right top/140px auto no-repeat}
+#reply b{width:90%;margin:10px 0 12px;padding:0 0 5px 12px;border-bottom:1px solid #87929e;position:relative;font-size:1em;font-weight:600}
+#reply b:before{content:"";position:absolute;left:0;top:1px;height:1.32em;width:4px;background:#3493f9}
+#reply .bond b:before{background:var(--pink)}
+#mt #reply button{width:90%;padding:7px 10px;min-height:42px;margin:0 0 10px;background:white;border-radius:10px;font-size:1em;line-height:1.45;box-shadow:0 2px 5px #0003;font-weight:550;color:#2a323e;white-space:pre-wrap}
+#mt #reply .bond button{background:var(--pink);color:white;font-weight:700}
+#mt #reply button:hover{filter:brightness(.96)}
+@media(max-width:1050px),(max-height:620px){
+ .mt-frame{width:100vw;max-width:none;height:100dvh;border-radius:0;grid-template-columns:var(--rail) minmax(288px,41fr) minmax(0,59fr)}
+ #mt{--rail:60px;--top:54px;--pad:13px;--avatar:52px}
+ .mt-filter{height:60px;padding:0 12px;gap:9px}
+ #mt #mtOrder{padding:0 10px}
+ .mt-top b{font-size:27px}
+ #chat header{min-height:48px}
+}
+@media(max-width:760px){
+ .mt-frame{grid-template-columns:minmax(0,1fr)}
+ #mtDirectory,#mtProfile,#chat{grid-area:2/1}
+ .mt-rail,#mt:not(.show-detail) #mtProfile,#mt.show-detail #mtDirectory{display:none}
+ #mtBack{display:grid;position:absolute;top:6px;left:8px}
+ #mt{--top:52px;--avatar:52px;--gap:10px}
+ .mt-top{padding:0 8px;gap:4px}.mt-top .mt-logo{width:34px}
+ #mt .episode{font-size:16px}
+ #contact span{font-size:17px;max-width:48%;overflow:hidden;text-overflow:ellipsis}
+ #reply{margin-left:var(--pad)}
+}
+.low .mt-frame,.low #messages>div{animation:none}

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; media-src blob:; font-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>StoryLite</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M4 4L44 24L4 44Z' fill='%2343c6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="talk.css">
+<link rel="stylesheet" href="main-map.css">
+<link rel="stylesheet" href="shelf.css">
+<script defer src="formats.js"></script>
+<script defer src="theme.js"></script>
+<script defer src="packs.js"></script>
+<script defer src="rig.js"></script>
+<script defer src="stage.js"></script>
+<script defer src="main-map.js"></script>
+<script defer src="player.js"></script>
+<script defer src="talk.js"></script>
+<script defer src="shelf.js"></script>
+</head>
+<body class="ba-theme">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+ <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#b7f6ff"/><stop offset="1" stop-color="#42c7fa"/></linearGradient>
+ <symbol id="book" viewBox="0 0 64 64" stroke-width="3">
+  <path fill="url(#ice)" d="M5 15h54v37H40l-6 4h-5l-6-4H5Z"/>
+  <path fill="white" d="M32 16Q24 9 10 10v35q14-1 22 5 8-6 22-5V10q-14-1-22 6v34"/>
+  <path stroke="#70ccee" d="m16 21 9 2m-9 5 9 2m-9 5 6 1.5"/>
+  <path fill="url(#ice)" d="M39 13V32l5-5 5 3V10Z"/>
+ </symbol>
+ <symbol id="bond-icon" viewBox="0 0 64 64" stroke-width="3">
+  <path fill="url(#ice)" d="M20 14h31q8 0 8 9v20q0 7-8 7h-2v7l-12-7H20q-8 0-8-7V22q0-8 8-8Z"/>
+  <path fill="white" d="M13 8h30q9 0 9 10v16q0 9-9 9H27L14 53V43q-9 0-9-9V18Q5 8 13 8Z"/>
+  <path fill="url(#ice)" d="M28 36C15 28 13 21 19 17q5-3 9 3 5-6 10-3c6 4 4 11-10 19Z"/><path stroke="white" d="m21 21 2-1"/>
+ </symbol>
+ <symbol id="event-icon" viewBox="0 0 64 64" stroke-width="3">
+  <path fill="white" d="m6 17 34-9 5 13H8Z"/>
+  <path fill="url(#ice)" d="M5 19h54v11a7 7 0 0 0 0 14v10H5V44a7 7 0 0 0 0-14Z"/>
+  <path fill="white" d="m26 25 3.7 7.4 8.3 1.2-6 6 1.5 8.2L26 44l-7.5 3.8L20 39.6l-6-6 8.3-1.2Z"/><path stroke-dasharray="4 6" d="M45 21v31"/>
+ </symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><path fill="#d6f4ff" d="m9.6 2-.7 2.6-2 .9-2.4-.7L2 9l2 2v2l-2 2 2.5 4.2 2.4-.7 2 .9.7 2.6h4.8l.7-2.6 2-.9 2.4.7L22 15l-2-2v-2l2-2-2.5-4.2-2.4.7-2-.9-.7-2.6Z"/><circle fill="white" cx="12" cy="12" r="3.8"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path stroke-width="3.3" d="m5 5 14 14M19 5 5 19"/></symbol>
+ <symbol id="message" viewBox="0 0 24 24"><path d="M9 19H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-4l-5 3Z"/><path fill="currentColor" stroke="none" d="M12 16l-4.3-4.2c-2.6-3 1.5-6 4.3-3 2.8-3 6.9 0 4.3 3Z"/></symbol>
+ <symbol id="ticket" viewBox="0 0 24 24"><path d="M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4zM16 6v2m0 3v2m0 3v2M7 12h5m-2.5-2.5v5"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+ <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3v18l15-9z"/></symbol>
+ <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+ <symbol id="full" viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></symbol>
+ <symbol id="prev" viewBox="0 0 24 24"><path d="m18 5-9 7 9 7zM5 6v12"/></symbol>
+</svg>
+<main hidden id="home" class="ba-shell">
+ <header class="menu-bar">
+  <button id="homeBack" aria-label="返回分类" hidden><svg><use href="#back"/></svg></button>
+  <button id="toShelf" title="返回故事库" aria-label="返回故事库"><svg><use href="#book"/></svg></button><h2 id="category">主线剧情</h2>
+  <button id="mainSwitch" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/></svg><span>主线地图</span></button>
+  <button id="homeSettings" aria-label="播放设置" title="播放设置"><svg><use href="#gear"/></svg></button>
+  <button id="homeFull" aria-label="全屏" title="全屏"><svg><use href="#full"/></svg></button>
+ </header>
+ <div class="art"><img id="hero"  alt="" fetchpriority="high"></div>
+ <h1><img data-ba-brand-logo id="brand" alt="StoryLite"><span>STORY PLAYER</span></h1>
+ <section class="library">
+  <div id="sub" hidden></div>
+  <div id="list" tabindex="-1"></div>
+ </section>
+ <section id="mainMap" aria-label="主线地图" hidden>
+  <div id="atlas">
+   <div class="map-actions"><button id="prelude"></button><button id="part"></button></div>
+   <div id="volumes" aria-label="选择篇章" tabindex="0"></div>
+   <button id="mapLeft" class="step" aria-label="向左浏览"></button>
+   <button id="mapRight" class="step" aria-label="向右浏览"></button>
+  </div>
+  <div id="chapters" hidden>
+   <div id="chapterArt"></div>
+   <div id="summary">
+    <small id="vLabel"></small>
+    <h3 id="cTitle"></h3>
+    <p id="cIntro"></p>
+    <div class="chapter-controls">
+     <button id="chapterPrev" class="step" aria-label="上一章"></button>
+     <div id="chapterIndex" aria-label="选择章节"></div>
+     <button id="chapterNext" class="step" aria-label="下一章"></button>
+    </div>
+   </div>
+   <div id="storyColumn">
+    <div id="reading" aria-live="polite"></div>
+    <div id="mainEpisodes" aria-label="选择分集"></div>
+   </div>
+  </div>
+ </section>
+ <nav id="tabs" class="ba-bottom-nav" aria-label="剧情分类"></nav>
+</main>
+<section id="stage" hidden>
+ <div id="scene" data-ba-fx="off">
+  <div id="backdrop"></div><div id="actor"></div><div id="veil"></div>
+  <div id="place" hidden></div>
+  <div id="dialogue" aria-live="polite"><strong id="speaker"></strong><div id="words"></div><i></i></div>
+  <div id="caption" hidden></div>
+ </div>
+ <div id="options" hidden></div>
+ <div class="tools">
+  <button id="leave" title="返回选集 (Esc)" aria-label="返回选集"></button>
+  <button id="undo" title="上一句 (←)" aria-label="上一句"></button>
+  <button id="auto" aria-pressed="false" title="自动播放 (A)">自动</button>
+  <button id="volume" title="静音 (M)" aria-label="静音"></button>
+  <button id="adjust" title="播放设置" aria-label="播放设置"><svg aria-hidden="true"><use href="#sliders"/></svg></button>
+  <button id="screen" title="全屏 (F)" aria-label="全屏"></button>
+ </div>
+ <div id="progress"></div>
+</section>
+<dialog id="settings" class="ba-dialog" aria-labelledby="settings-title">
+ <header><b id="settings-title">播放设置</b><button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></header>
+ <div class="ba-options">
+  <div id="groups" aria-label="设置分类" role="group"></div>
+  <div id="controls"></div>
+ </div>
+</dialog>
+<section id="mt" hidden data-ba-fx="off" aria-label="MomoTalk">
+ <div class="mt-frame">
+  <header class="mt-top">
+   <svg class="mt-logo" viewBox="0 0 46 44" aria-hidden="true"><path fill="white" stroke="none" d="M8 3h30a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H22l-10 7v-7H8a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6"/><path fill="#fc96ab" stroke="none" d="M23 29 13 19C6 11 17 5 23 13c6-8 17-2 10 6Z"/></svg>
+   <b>MomoTalk</b>
+   <button id="mtFull" title="切换全屏" aria-label="切换全屏"><svg><use href="#full"/></svg></button>
+   <button id="mtClose" title="返回剧情选择" aria-label="返回剧情选择"><svg><use href="#close"/></svg></button>
+  </header>
+  <nav class="mt-rail" aria-label="好感剧情">
+   <button id="mtPeople" title="学生列表" aria-label="学生列表"><svg viewBox="0 0 36 36"><circle cx="16" cy="11" r="7"/><path d="M4 31v-3q0-8 12-8t12 8v3ZM26 6q8 5 0 10m2 5q5 1 5 9"/></svg></button>
+   <button id="mtTalk" title="羁绊剧情" aria-label="羁绊剧情"><svg><use href="#message"/></svg></button>
+   <button id="mtExit" title="返回剧情选择" aria-label="返回剧情选择"><svg><use href="#back"/></svg></button>
+  </nav>
+  <div id="mtDirectory">
+   <div class="mt-filter"><label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="mtSearch" type="search" aria-label="搜索学生" placeholder="搜索学生"></label><button id="mtOrder"><span>默认顺序</span></button></div>
+   <div id="mtNames"></div>
+  </div>
+  <div id="mtProfile"><button id="mtBack" aria-label="返回学生列表"><svg><use href="#back"/></svg></button><div id="mtCard"></div><div id="mtEpisodes"></div></div>
+  <section id="chat" hidden>
+   <header><button id="chatBack" aria-label="返回羁绊选集"></button><span id="contact"></span></header>
+   <div id="feed"><div id="messages" aria-live="polite"></div><div id="reply"></div></div>
+  </section>
+ </div>
+</section>
+<div id="notice" hidden role="alert"></div>
+<section id="shelf">
+ <header><b><i></i> StoryLite</b><button id="preferences" aria-label="播放设置"><svg><use href="#sliders"/></svg> 播放设置</button></header>
+ <main>
+  <div class="heading"><div><small>STORY LIBRARY</small><h2 id="shelfTitle">故事库</h2></div>
+   <button id="import" class="accent">＋　导入文件</button>
+   <input id="files" type="file" accept=".aap,.aap2,.slstory" multiple hidden>
+  </div>
+  <div id="status" role="status"></div>
+  <div id="books"></div>
+  <button id="drop">
+   <svg viewBox="0 0 230 154" aria-hidden="true">
+    <path fill="#c1e8ff" d="M22 121L93 18H200l-71 103z"/>
+    <g stroke="#294863" stroke-width="4" stroke-linejoin="round">
+     <path fill="#8adfff" d="M38 39h55l14 15h76v77H38z"/>
+     <path fill="white" d="M69 26l94-12 11 98-93 11z"/>
+     <path stroke="#b6e6ff" d="M88 43l57-7M90 54l44-5"/>
+     <path fill="#68d6ff" d="M38 131l23-60h147l-25 60z"/>
+     <path fill="white" d="M116 85v32l27-16z"/>
+    </g>
+    <path fill="#ffca31" d="M32 12l4 10 11 4-11 4-4 11-4-11-11-4 11-4zM192 36l6 13 14 5-14 6-6 14-5-14-14-6 14-5z"/>
+   </svg>
+   <strong>拖入故事文件，或点此选择</strong>
+   <span>.slstory　/　.aap　/　.aap2</span>
+  </button>
+  <footer>所有文件仅在本机读取 · 可同时导入故事和资源包</footer>
+ </main>
+</section>
+</body></html>

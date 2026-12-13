@@ -1,0 +1,13 @@
+*
+!/.gitignore
+!/README.md
+!/FORMAT.md
+!/web/
+!/web/*.js
+!/web/*.css
+!/web/index.html
+!/windows/
+!/windows/Player.cs
+!/windows/build.ps1
+!/tests/
+!/tests/formats.test.js

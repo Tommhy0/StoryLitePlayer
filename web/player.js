@@ -1,0 +1,308 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
+const node=(tag,cls='',text='')=>{
+ const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;
+};
+function button(label,fn,cls=''){
+ const b=node('button',cls,label);b.onclick=fn;return b;
+}
+function image(path,cls=''){
+ const n=node('img',cls);n.alt='';n.loading='lazy';n.decoding='async';const src=media(path);if(src)n.src=src;return n;
+}
+const low=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||4)<4;
+document.body.classList.toggle('low',low);
+let view='home',cat=0,vol=null,episode=null,filter='',returnFocus,token=0,scroll=0;
+const list=$('list'),sub=$('sub'),notice=$('notice');
+function change(to){
+ view=to;
+ $('shelf').hidden=to!=='shelf';
+ $('home').hidden=to!=='home'||cat===1;
+ $('mt').hidden=cat!==1||to==='stage'||to==='shelf';
+ $('chat').hidden=to!=='chat';
+ $('stage').hidden=to!=='stage';
+ $('mtProfile').hidden=to==='chat';
+ if(cat===1)window.talk?.sync(to);
+}
+function error(msg){
+ notice.replaceChildren(node('p','',msg),button('返回选集',leave,'choice'));
+ notice.hidden=false;
+}
+$('homeBack').onclick=()=>mainMap.active()?mainMap.back():browse(cat,true);
+$('homeFull').onclick=()=>$('screen').click();
+const tabs=['主线剧情','好感剧情','活动剧情'].map((label,i)=>{
+ const b=button('',()=>browse(i));b.innerHTML=icon(['book','bond-icon','event-icon'][i])+'<span>'+label+'</span>';
+ $('tabs').append(b);return b;
+});
+const library=window.library;
+async function browse(id,restore=false){
+ const turn=++token,previous=cat;cat=id;vol=null;
+ if(id!==1)change('home');
+ tabs.forEach((b,i)=>{
+  b.setAttribute('aria-pressed',String(id===i));
+  if(id===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ });
+ $('category').textContent=tabs[id].textContent;
+ $('homeBack').hidden=true;$('home').dataset.category=id;
+ $('home').classList.remove('detail');
+ mainMap.sync(id);
+ sub.hidden=true;list.replaceChildren();sub.replaceChildren();
+ if(!restore){filter='';scroll=0}
+ notice.hidden=true;
+ if(turn!==token)return;
+ if(id===1){change('home');window.talk.open(previous);return}
+ if(mainMap.active()){mainMap.open();return}
+ renderVolumes();list.scrollTop=scroll;
+}
+function renderVolumes(){
+ const f=document.createDocumentFragment();
+ for(const v of library[cat]){
+  const single=v.items.length===1;
+  const b=button('',()=>{
+   scroll=list.scrollTop;
+   if(single){vol=v;play(v.items[0],b)}else detail(v);
+  },'tile '+(cat===2?'event ba-card':'volume ba-card')+(single?' single':''));
+  b.dataset.key=v.key;
+  const p=node('div','pic');p.append(image('ui/'+v.art+(cat===2?'.webp':'.jpg')));
+  if(v.logo)p.append(image('ui/'+v.logo+'.webp','event-logo'));
+  b.append(p);
+  const info=node('div','info');
+  info.append(node('small','',cat===2?'EVENT  '+v.key:v.key==='0'?'PROLOGUE':v.key.startsWith('II')?'第2部  ·  '+v.key.slice(5):'Vol. '+v.key));
+  info.append(node('b','',v.name));b.append(info);
+  if(!single)b.append(node('span','total',v.items.length+' 话'));
+  b.insertAdjacentHTML('beforeend','<span class="go">'+icon(single?'play':'arrow')+'</span>');f.append(b);
+ }
+ list.replaceChildren(f);if(!list.childElementCount)list.append(node('p','','没有找到这位学生'));
+ list.scrollTop=0;
+}
+function detail(v){
+ vol=v;$('home').classList.add('detail');sub.hidden=false;
+ $('homeBack').hidden=false;
+ sub.replaceChildren(node('span','',v.name));
+ const f=document.createDocumentFragment();let chapter='';
+ for(const ep of v.items){
+  const [id,tag,title,section]=ep;
+  if(section&&section!==chapter){chapter=section;f.append(node('div','chapter',section))}
+  const b=button('',()=>play(ep,b),'tile episode');b.dataset.id=id;
+  const info=node('div','info');info.append(node('small','',tag),node('b','',title===tag?(section||v.name):title));b.append(info);
+  b.insertAdjacentHTML('beforeend','<span class="go">'+icon('play')+'</span>');f.append(b);
+ }
+ list.replaceChildren(f);list.scrollTop=0;
+}
+const options=$('options');
+let lines=[],pos=0,auto=false,timer,chatTimer,advanceChat=null,chatData=null,chatNext=0,inEvent=false;
+let steps=[],lastSpeaker='',mute=false,choiceTimer=null;
+function stop(){
+ clearTimeout(timer);clearTimeout(chatTimer);clearTimeout(choiceTimer);choiceTimer=null;
+ advanceChat=null;setAuto(false);theatre.reset();options.replaceChildren();
+}
+function leave(){
+ token++;stop();notice.hidden=true;
+ if(customStory){customStory=false;lines=[];steps=[];showShelf();return}
+ change('home');chatData=null;lines=[];steps=[];
+ $('messages').replaceChildren();$('reply').replaceChildren();
+ if(mainMap.active())mainMap.restore(episode);
+ else returnFocus?.focus({preventScroll:true});
+}
+let storyResult,chatResult;
+async function play(ep,b){
+ const turn=++token;returnFocus=b;episode=ep;stop();storyResult=chatResult=chatData=null;
+ $('messages').replaceChildren();$('reply').replaceChildren();notice.hidden=true;
+ const chat=cat===1&&ep[4];
+ const delay=setTimeout(()=>{if(turn===token){notice.textContent='正在读取…';notice.hidden=false}},240);
+ try{
+  const data=await Promise.all([currentPack.json('story/'+ep[0]+'.json'),chat?currentPack.json('momo/'+vol.key+'.json'):null]);
+  if(turn!==token)return;
+  [storyResult,chatResult]=data;
+  if(!storyResult?.length)throw Error();
+  notice.hidden=true;
+  if(chat&&chatResult?.groups[chat[0]])startChat(chat[0]);else begin();
+ }catch{if(turn===token)error('未能读取「'+ep[2]+'」，请检查播放器文件。')}
+ finally{clearTimeout(delay)}
+}
+function paginate(rows){
+ const limit=innerWidth<=540||innerHeight<490?54:94;
+ return rows.flatMap(row=>{
+  if(row[0]==='q')return [[row[0],row[1].map(([q,ans,def])=>[q,typeof ans==='function'?ans:paginate(ans),def]),...row.slice(2)]];
+  if(row[1].length<=limit)return [row];
+  const parts=[];let rest=row[1];
+  while(rest.length>limit){
+   let n=limit;
+   while(n>limit/2&&!/[。，、！？；…]/.test(rest[n-1]))n--;
+   if(n<=limit/2)n=limit;
+   parts.push([row[0],rest.slice(0,n),...row.slice(2)]);rest=rest.slice(n);
+  }
+  parts.push([row[0],rest,...row.slice(2)]);
+  for(const part of parts.slice(1))part[7]={slots:row[7]?.slots?.map(s=>[...s.slice(0,5),'','','',s[8]]),near:row[7]?.near};
+  return parts;
+ });
+}
+function begin(){
+ inEvent=!!chatData;change('stage');lines=paginate(storyResult);steps=[];pos=0;show();
+}
+function setAuto(on){
+ auto=on;clearTimeout(timer);$('auto').setAttribute('aria-pressed',on);
+ $('auto').textContent=on?'暂停':'自动';if(on)schedule();
+}
+function schedule(){
+ clearTimeout(timer);if(!auto||document.hidden||theatre.settings.open||pos>=lines.length)return;
+ const r=lines[pos];if(r[0]==='q')return;
+ timer=setTimeout(next,r[0]==='p'?1500:Math.min(18000,Math.max(2100,1050+r[1].length*145)));
+}
+function next(){
+ if(view!=='stage'||pos>=lines.length||lines[pos][0]==='q')return;
+ if(theatre.finishText()){schedule();return}
+ steps.push([pos,0]);pos++;show();
+}
+function undo(){
+ if(choiceTimer!==null){clearTimeout(choiceTimer);choiceTimer=null;show(true);return}
+ if(!steps.length)return;setAuto(false);
+ const [idx,inserted]=steps.pop();
+ if(inserted)lines.splice(idx+1,inserted);
+ pos=idx;show(true);
+}
+function answer(i){
+ const r=lines[pos];if(!r||r[0]!=='q'||choiceTimer!==null)return;
+ const [text,branch]=r[1][i];
+ const after=typeof branch==='function'?paginate(branch()):branch;
+ const keep=r[7]?.slots?.map(s=>[...s.slice(0,5),'','','',0]);
+ choiceTimer=theatre.choose(options,i,()=>{
+  choiceTimer=null;
+  const reply=['d',text,customStory?(currentPack.meta.reader||'我'):'老师',r[3],'',r[5],'',{slots:keep}];
+  lines.splice(pos+1,0,reply);
+  for(let j=0;j<after.length;j+=2048)lines.splice(pos+2+j,0,...after.slice(j,j+2048));
+  steps.push([pos,after.length+1]);pos++;show();
+ })??null;
+}
+function show(skip=false){
+ clearTimeout(timer);theatre.finishText();options.hidden=true;options.replaceChildren();
+ $('undo').disabled=!steps.length;$('auto').disabled=pos>=lines.length;
+ $('progress').style.transform='scaleX('+Math.min(1,(pos+1)/lines.length)+')';
+ for(const id of ['dialogue','place','caption'])$(id).hidden=true;
+ if(pos>=lines.length){
+  setAuto(false);
+  if(inEvent){theatre.reset();inEvent=false;change('chat');chatGroup(chatNext);return}
+  theatre.end();
+  if(!customStory&&cat===0)mainMap.complete(episode);
+  options.hidden=false;options.append(node('strong','','「'+episode[2]+'」 完'));
+  endActions(options);return;
+ }
+ const r=lines[pos],[kind,text,who,art,person,song,em,fx]=r;
+ theatre.show(r,skip,lines.slice(pos+1,pos+6));
+ if(kind==='q'){
+  options.hidden=false;
+  text.forEach(([label,,def],i)=>{
+   const b=button(label,()=>answer(i),def?'choice recommended':'choice');b.style.setProperty('--delay',Math.min(5,i)*42+'ms');options.append(b);
+  });
+  options.scrollTop=0;
+ }else if(kind==='p'){
+  $('place').textContent=text;$('place').hidden=false;
+ }else if(kind==='s'){
+  theatre.type($('caption'),text,fx?.text,skip);
+ }else{
+  $('dialogue').hidden=false;$('speaker').textContent=who;
+  theatre.type($('words'),text||('（'+em+'）'),fx?.text,skip);
+ }
+ schedule();
+}
+theatre.onSettings(()=>clearTimeout(timer),schedule);
+function endActions(box){
+ if(customStory){customEnd(box);return}
+ const next=vol.items[vol.items.indexOf(episode)+1];
+ if(next)box.append(button('下一话　'+next[2],()=>play(next,document.querySelector('[data-id="'+next[0]+'"]')),'choice primary'));
+ box.append(button('返回选集',leave,'choice'));
+}
+const feed=$('feed'),messages=$('messages'),reply=$('reply');
+function startChat(start){
+ change('chat');chatData=chatResult;chatNext=0;lastSpeaker='';
+ $('contact').replaceChildren(node('span','',vol.short),node('small','',episode[1]+'　'+episode[2]));
+ chatGroup(start,true);
+}
+function bubble(you,text){
+ const grouped=!you&&lastSpeaker==='student',row=node('div',you?'you':grouped?'grouped':'');
+ const box=node('div','bubble');
+ if(!you&&!grouped){row.append(image('momo/'+vol.key+'.webp','avatar'));box.append(node('b','',vol.short))}
+ if(/^@mo_/.test(text)){
+  const im=image('momo/'+text.slice(1)+'.webp');im.onload=()=>feed.scrollTop=feed.scrollHeight;box.append(im);
+ }
+ else box.append(node('p','',text));
+ row.append(box);messages.append(row);lastSpeaker=you?'teacher':'student';feed.scrollTop=feed.scrollHeight;
+}
+function panel(title,cls=''){
+ const box=node('div',cls);box.append(node('b','',title));reply.replaceChildren(box);
+ requestAnimationFrame(()=>feed.scrollTop=feed.scrollHeight);return box;
+}
+function bond(next){
+ chatNext=next;
+ const box=panel('羁绊剧情','bond');
+ box.append(button('前往  「'+episode[2]+'」',()=>{reply.replaceChildren();messages.append(node('div','chapter','♡　'+episode[2]));lastSpeaker='';begin()}));
+}
+function waitMessage(cb,ms){
+ clearTimeout(chatTimer);advanceChat=()=>{clearTimeout(chatTimer);advanceChat=null;cb()};
+ chatTimer=setTimeout(advanceChat,ms);
+}
+function chatGroup(id,initial=false){
+ clearTimeout(chatTimer);advanceChat=null;reply.replaceChildren();
+ const g=chatData.groups[id];
+ if(!g||(!initial&&chatData.starts.includes(id))){
+  const box=panel('对话结束');endActions(box);return
+ }
+ function route(n,sc){
+  if(sc===episode[4][1])bond(n);
+  else waitMessage(()=>chatGroup(n),480);
+ }
+ if(g[0][0]){
+  const box=panel('回复');
+  g.forEach(([,text,n,sc])=>box.append(button(text,()=>{
+   reply.replaceChildren();bubble(true,text);route(n,sc||g.find(a=>a[3])?.[3]);
+  })));return;
+ }
+ function emit(i){
+  const [,text,n,sc]=g[i];
+  if(text)bubble(false,text);
+  if(sc===episode[4][1]){bond(n);return}
+  if(i+1<g.length)waitMessage(()=>emit(i+1),Math.min(1450,520+text.length*34));
+  else route(n,sc);
+ }
+ emit(0);
+}
+$('feed').onclick=e=>{if(!e.composedPath().includes(reply))advanceChat?.()};
+$('scene').onclick=next;
+$('undo').onclick=undo;$('undo').innerHTML=icon('prev');
+$('leave').onclick=$('chatBack').onclick=leave;
+$('leave').innerHTML=$('chatBack').innerHTML=icon('back');
+$('auto').onclick=()=>setAuto(!auto);
+$('volume').innerHTML=icon('sound');
+$('volume').onclick=()=>{
+ mute=!mute;theatre.muted(mute);$('volume').innerHTML=icon(mute?'mute':'sound');
+ $('volume').title=mute?'开启声音 (M)':'静音 (M)';$('volume').setAttribute('aria-label',$('volume').title);
+
+};
+$('screen').innerHTML=icon('full');
+$('screen').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})};
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){clearTimeout(timer);clearTimeout(chatTimer)}
+ else if(view==='stage'){schedule()}
+ else if(view==='chat'&&advanceChat)chatTimer=setTimeout(advanceChat,500);
+});
+document.addEventListener('keydown',e=>{
+ if(theatre.settings.open||view==='shelf')return;
+ if(cat===1&&view!=='stage'&&window.talk.handleKey(e))return;
+ if(e.key==='Escape'){
+  if(view!=='home'||!notice.hidden)leave();else if(mainMap.active())mainMap.back();else if(vol)browse(cat,true);else showShelf();
+  return
+ }
+ if(e.ctrlKey||e.altKey||e.metaKey||view==='home'||e.repeat)return;
+ const k=e.key.toLowerCase();
+ if((k===' '||k==='enter')&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible')&&e.target.offsetParent)return;
+ if(view==='chat'){
+  if(k===' '||k==='enter'||k==='arrowright'){e.preventDefault();advanceChat?.()}
+  else if(/^[1-9]$/.test(k))reply.querySelectorAll('button')[+k-1]?.click();
+  return
+ }
+ if([' ','enter','arrowright'].includes(k)){e.preventDefault();next()}
+ if(k==='arrowleft')undo();
+ if(k==='a'||k==='m'||k==='f')$(({a:'auto',m:'volume',f:'screen'})[k]).click();
+ if(/^[1-9]$/.test(k))options.querySelectorAll('button')[+k-1]?.click();
+});
+let mainMap=createMainMap();
