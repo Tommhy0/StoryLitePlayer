@@ -19,7 +19,7 @@ window.portraits=(()=>{
    }).catch(()=>jobs.get(id)?.(null));
   });
   cache.set(id,p);
-  if(cache.size>5)cache.delete(cache.keys().next().value);
+  if(cache.size>(low?2:5))cache.delete(cache.keys().next().value);
   return p;
  }
  function renderer(){
@@ -46,7 +46,7 @@ window.portraits=(()=>{
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   let buf=new Float32Array(4096);
   return {canvas,bind(image,w,h){
-   const scale=Math.min(1,1050/h,1024/w);
+   const scale=Math.min(1,(low?640:1050)/h,(low?640:1024)/w);
    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
    gl.viewport(0,0,canvas.width,canvas.height);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
@@ -88,9 +88,9 @@ window.portraits=(()=>{
   if(active.size)raf=requestAnimationFrame(tick);
  }
  async function attach(host,id,face,bright){
-  if(!available||!stageAssets.faces[id].motion||active.size>=3)return;
+  if(!available||!stageAssets.faces[id].motion||active.size>=(low?1:3))return;
   const data=await get(id);
-  if(!data||!host.isConnected||host.dataset.live!=='1'||active.size>=3||host.rig)return;
+  if(!data||!host.isConnected||host.dataset.live!=='1'||active.size>=(low?1:3)||host.rig)return;
   const info=stageAssets.faces[id], [,,w,h]=info.box;
   const gpu=pool.pop()||renderer();
   if(!gpu){available=false;return}

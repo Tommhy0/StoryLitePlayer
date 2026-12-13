@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; media-src blob:; font-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>StoryLite</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M4 4L44 24L4 44Z' fill='%2343c6ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -23,6 +23,7 @@
 <script defer src="main-map.js"></script>
 <script defer src="player.js"></script>
 <script defer src="talk.js"></script>
+<script defer src="native.js"></script>
 <script defer src="shelf.js"></script>
 </head>
 <body class="ba-theme">
@@ -45,6 +46,11 @@
   <path fill="url(#ice)" d="M5 19h54v11a7 7 0 0 0 0 14v10H5V44a7 7 0 0 0 0-14Z"/>
   <path fill="white" d="m26 25 3.7 7.4 8.3 1.2-6 6 1.5 8.2L26 44l-7.5 3.8L20 39.6l-6-6 8.3-1.2Z"/><path stroke-dasharray="4 6" d="M45 21v31"/>
  </symbol>
+ <symbol id="pen" viewBox="0 0 64 64" stroke-width="3" stroke-linejoin="round">
+  <path fill="url(#ice)" d="M9 8h36v47H9z"/><path fill="white" d="M14 11h35v40H14z"/>
+  <path d="M21 21h18M21 28h10M21 35h5" stroke="#70ccee"/><path fill="#ffd340" d="M29 46l3-12 21-22 8 8-22 23z"/><path d="M34 33l7 7"/>
+ </symbol>
+ <symbol id="upload" viewBox="0 0 24 24"><path d="M4 14v6h16v-6M12 15V3M6 9l6-6 6 6" stroke-width="2.25"/></symbol>
  <symbol id="gear" viewBox="0 0 24 24"><path fill="#d6f4ff" d="m9.6 2-.7 2.6-2 .9-2.4-.7L2 9l2 2v2l-2 2 2.5 4.2 2.4-.7 2 .9.7 2.6h4.8l.7-2.6 2-.9 2.4.7L22 15l-2-2v-2l2-2-2.5-4.2-2.4.7-2-.9-.7-2.6Z"/><circle fill="white" cx="12" cy="12" r="3.8"/></symbol>
  <symbol id="close" viewBox="0 0 24 24"><path stroke-width="3.3" d="m5 5 14 14M19 5 5 19"/></symbol>
  <symbol id="message" viewBox="0 0 24 24"><path d="M9 19H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-4l-5 3Z"/><path fill="currentColor" stroke="none" d="M12 16l-4.3-4.2c-2.6-3 1.5-6 4.3-3 2.8-3 6.9 0 4.3 3Z"/></symbol>
@@ -60,8 +66,9 @@
 <main hidden id="home" class="ba-shell">
  <header class="menu-bar">
   <button id="homeBack" aria-label="返回分类" hidden><svg><use href="#back"/></svg></button>
-  <button id="toShelf" title="返回故事库" aria-label="返回故事库"><svg><use href="#book"/></svg></button><h2 id="category">主线剧情</h2>
+  <h2 id="category">主线剧情</h2>
   <button id="mainSwitch" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/></svg><span>主线地图</span></button>
+  <button id="toShelf" title="导入与管理资源" aria-label="导入与管理资源"><svg><use href="#upload"/></svg></button>
   <button id="homeSettings" aria-label="播放设置" title="播放设置"><svg><use href="#gear"/></svg></button>
   <button id="homeFull" aria-label="全屏" title="全屏"><svg><use href="#full"/></svg></button>
  </header>
@@ -148,10 +155,10 @@
  </div>
 </section>
 <div id="notice" hidden role="alert"></div>
-<section id="shelf">
- <header><b><i></i> StoryLite</b><button id="preferences" aria-label="播放设置"><svg><use href="#sliders"/></svg> 播放设置</button></header>
+<section id="shelf" hidden>
+ <header><button id="closeShelf" aria-label="返回选集"><svg><use href="#back"/></svg> 返回</button></header>
  <main>
-  <div class="heading"><div><small>STORY LIBRARY</small><h2 id="shelfTitle">故事库</h2></div>
+  <div class="heading"><div><small>LOCAL FILES</small><h2 id="shelfTitle">资源管理</h2></div>
    <div class="importers"><button id="importFolder">导入文件夹</button><input id="folder" type="file" webkitdirectory multiple hidden>
    <button id="import" class="accent">＋　导入文件</button></div>
    <input id="files" type="file" accept=".aap,.aap2,.slstory" multiple hidden>
@@ -159,21 +166,10 @@
   <label class="rig-option"><input type="checkbox" id="includeRig"> 导入动态立绘 <small>低配设备可跳过，仍保留表情和动作</small></label>
   <div id="status" role="status"></div>
   <div id="books"></div>
-  <button id="drop">
-   <svg viewBox="0 0 230 154" aria-hidden="true">
-    <path fill="#c1e8ff" d="M22 121L93 18H200l-71 103z"/>
-    <g stroke="#294863" stroke-width="4" stroke-linejoin="round">
-     <path fill="#8adfff" d="M38 39h55l14 15h76v77H38z"/>
-     <path fill="white" d="M69 26l94-12 11 98-93 11z"/>
-     <path stroke="#b6e6ff" d="M88 43l57-7M90 54l44-5"/>
-     <path fill="#68d6ff" d="M38 131l23-60h147l-25 60z"/>
-     <path fill="white" d="M116 85v32l27-16z"/>
-    </g>
-    <path fill="#ffca31" d="M32 12l4 10 11 4-11 4-4 11-4-11-11-4 11-4zM192 36l6 13 14 5-14 6-6 14-5-14-14-6 14-5z"/>
-   </svg>
-   <strong>拖入故事或文件夹，或点此选择</strong>
-   <span>.slstory　/　.aap　/　.aap2</span>
-  </button>
+  <details class="guide"><summary>如何导入资源与剧情</summary>
+  <p>首次使用选「导入文件夹」，选择包含 Resources、Official 和 Fanmade 的 Library 目录。也可以只选 Resources，再使用「导入文件」添加分卷或二创。</p>
+  <p>支持 .slstory、.aap、.aap2。关闭「导入动态立绘」可节省内存和存储。手机请将解压后的文件夹放在本机，保留导入时选择的位置。</p>
+  <p>文件只在本机使用。移除条目不会删除源文件。</p></details>
   <footer>首次使用可导入整个 Library 文件夹 · 后续可单独添加剧情</footer>
  </main>
 </section>

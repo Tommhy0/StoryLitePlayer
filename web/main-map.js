@@ -12,14 +12,14 @@ function createMainMap(){
  let enabled=read('map',false)===true,part=0,current=null,page=0,sections=[],last=null;
  const seen=read('read',[]),done=new Set(Array.isArray(seen)?seen:[]);
  const positions=[0,0],pages=new Map();
- const active=()=>cat===0&&enabled;
+ const active=()=>cat===0&&enabled&&!!library[0]?.length&&!hasExtraMain();
  const half=v=>Number(v.key.startsWith('II'));
  const label=v=>v.key.endsWith('序章')||v.key==='0'?'序章':v.key==='Final'?'最终篇':v.key.toUpperCase().endsWith('EX')?'EX':'Vol.'+v.key.split(' · ').pop();
  function sync(id){
-  mode.hidden=id!==0;
+  mode.hidden=id!==0||!library[0]?.length||hasExtraMain();
   mode.lastElementChild.textContent=enabled?'简约列表':'主线地图';
   mode.title='切换到'+mode.lastElementChild.textContent;
-  const on=id===0&&enabled;
+  const on=id===0&&enabled&&!mode.hidden;
   host.classList.toggle('mapped',on);
   host.classList.remove('in-chapter');
   $('mainMap').hidden=!on;

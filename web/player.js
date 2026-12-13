@@ -10,19 +10,20 @@ function button(label,fn,cls=''){
 function image(path,cls=''){
  const n=node('img',cls);n.alt='';n.loading='lazy';n.decoding='async';const src=media(path);if(src)n.src=src;return n;
 }
-const low=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||4)<4;
+const low=!!window.storyLowMemory||!!window.StoryDevice?.lowMemory()||(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||4)<=2;
 document.body.classList.toggle('low',low);
 let view='home',cat=0,vol=null,episode=null,filter='',returnFocus,token=0,scroll=0;
 const list=$('list'),sub=$('sub'),notice=$('notice');
 function change(to){
  view=to;
  $('shelf').hidden=to!=='shelf';
- $('home').hidden=to!=='home'||cat===1;
- $('mt').hidden=cat!==1||to==='stage'||to==='shelf';
+ const inTalk=cat===1&&!!library[1]?.length;
+ $('home').hidden=to!=='home'||inTalk;
+ $('mt').hidden=!inTalk||to==='stage'||to==='shelf';
  $('chat').hidden=to!=='chat';
  $('stage').hidden=to!=='stage';
  $('mtProfile').hidden=to==='chat';
- if(cat===1)window.talk?.sync(to);
+ if(inTalk)window.talk?.sync(to);
 }
 function error(msg){
  notice.replaceChildren(node('p','',msg),button('返回选集',leave,'choice'));
@@ -30,16 +31,16 @@ function error(msg){
 }
 $('homeBack').onclick=()=>mainMap.active()?mainMap.back():browse(cat,true);
 $('homeFull').onclick=()=>$('screen').click();
-const tabs=['主线剧情','好感剧情','活动剧情'].map((label,i)=>{
- const b=button('',()=>browse(i));b.innerHTML=icon(['book','bond-icon','event-icon'][i])+'<span>'+label+'</span>';
+const tabs=['主线剧情','好感剧情','活动剧情','二创剧情'].map((label,i)=>{
+ const b=button('',()=>browse(i));b.innerHTML=icon(['book','bond-icon','event-icon','pen'][i])+'<span>'+label+'</span>';
  $('tabs').append(b);return b;
 });
 const library=window.library;
 async function browse(id,restore=false){
- const turn=++token,previous=cat;cat=id;vol=null;
- if(id!==1)change('home');
+ const turn=++token,previous=cat;cat=id;vol=null;selection=null;
+ change('home');
  tabs.forEach((b,i)=>{
-  b.hidden=!library[i]?.length;
+  b.hidden=false;
   b.setAttribute('aria-pressed',String(id===i));
   if(id===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  });
@@ -51,9 +52,23 @@ async function browse(id,restore=false){
  if(!restore){filter='';scroll=0}
  notice.hidden=true;
  if(turn!==token)return;
- if(id===1){change('home');window.talk.open(previous);return}
+ const independent=[...packs.values()].filter(p=>p.meta.episodes&&p.meta.kind===(id===3?'fan':'official')&&(id===0||id===3));
+ const empty=!library[id]?.length&&!independent.length;
+ $('home').classList.toggle('empty',empty);
+ if(empty){
+  $('mainSwitch').hidden=true;$('mainMap').hidden=true;$('home').classList.remove('mapped');
+  list.append(node('p','emptyLabel','空'));return;
+ }
+ if(id===1){window.talk.open(previous);return}
  if(mainMap.active()){mainMap.open();return}
- renderVolumes();list.scrollTop=scroll;
+ if(library[id]?.length)renderVolumes();
+ for(const p of independent){
+  const b=button('',()=>openBook(p),'tile episode independent');
+  const info=node('div','info');
+  info.append(node('small','',(p.file.name.split('.').pop()||'').toUpperCase()+'  ·  '+p.meta.episodes.length+' 话'),node('b','',p.meta.title));
+  b.append(info);b.insertAdjacentHTML('beforeend','<span class="go">'+icon('play')+'</span>');list.append(b);
+ }
+ list.scrollTop=scroll;
 }
 function renderVolumes(){
  const f=document.createDocumentFragment();
@@ -99,7 +114,7 @@ function stop(){
 }
 function leave(){
  token++;stop();notice.hidden=true;
- if(customStory){customStory=false;lines=[];steps=[];showShelf();return}
+ if(customStory){const p=selection;customStory=false;lines=[];steps=[];home(cat);if(p?.meta.episodes.length>1)chapters(p);return}
  change('home');chatData=null;lines=[];steps=[];
  $('messages').replaceChildren();$('reply').replaceChildren();
  if(mainMap.active())mainMap.restore(episode);
@@ -309,9 +324,9 @@ document.addEventListener('visibilitychange',()=>{
 });
 document.addEventListener('keydown',e=>{
  if(theatre.settings.open||view==='shelf')return;
- if(cat===1&&view!=='stage'&&window.talk.handleKey(e))return;
+ if(cat===1&&library[1]?.length&&view!=='stage'&&window.talk.handleKey(e))return;
  if(e.key==='Escape'){
-  if(view!=='home'||!notice.hidden)leave();else if(mainMap.active())mainMap.back();else if(vol)browse(cat,true);else showShelf();
+  if(view!=='home'||!notice.hidden)leave();else if(selection)browse(cat,true);else if(mainMap.active())mainMap.back();else if(vol)browse(cat,true);else if(cat)browse(0);
   return
  }
  if(e.ctrlKey||e.altKey||e.metaKey||view==='home'||e.repeat)return;

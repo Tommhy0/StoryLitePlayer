@@ -19,7 +19,7 @@ window.talk=(()=>{
   search.focus({preventScroll:true});
  }
  function close(){
-  leave();if(origin===1||!library[origin]?.length)showShelf();else{browse(origin);tabs[1].focus({preventScroll:true})}
+  leave();if(origin===1)home(0);else{browse(origin);tabs[1].focus({preventScroll:true})}
  }
  function choose(v,detail=true){
   if(view==='chat'||!notice.hidden)leave();

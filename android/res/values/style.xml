@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theater" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">#E4F4FF</item>
+        <item name="android:colorAccent">#147ED4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#E4F4FF</item>
+        <item name="android:navigationBarColor">#203852</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

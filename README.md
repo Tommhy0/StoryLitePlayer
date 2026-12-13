@@ -1,15 +1,21 @@
-# StoryLite 2
+# StoryLite 3
 
-离线 Windows 和 Web 剧情播放器。仓库、源码包与发行包均不含游戏剧情、图片、音频或字体。用户提供的内容只在本地读取。播放器支持 .aap、.aap2、.slstory。
+Windows、Android 和 Web 离线剧情播放器。支持 .aap、.aap2、SLS2 独立分卷及 SLS1 历史合集。仓库与程序发行包不含游戏素材、剧情、音频或字体。
 
-## 快速开始
+## 开始使用
 
-1. 从 Releases 下载对应平台的压缩包并完整解压。Windows x64 版运行 StoryLite.exe，本机需安装 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序未签名。Web 版直接使用近期版本的 Edge 或 Chrome 打开 web/index.html。
-2. 在故事库选择「导入文件夹」，选中包含 Resources、Official、Fanmade 的 Library。也可以单独导入共享资源目录、增量目录或若干剧情文件。低配设备可在导入前取消「导入动态立绘」。缺少资源时仍可读文字。
-3. 从「进入选集」打开主线、聊天及活动，或展开独立文件列表选择一卷。替换某一卷时仅导入同名文件。点击 AA 条目旁的「编译」可另存为不含媒体的 SLS2。旧 SLS1 合集仍可直接打开。
-4. 点击或空格推进，左方向键回退，数字键选择，A 自动播放，M 静音，F 全屏，Esc 返回。自动模式跟随指定的默认选择。设置中可分别关闭人物动作、动态立绘、环境特效、镜头及转场。
+从 Releases 下载对应版本。首次打开时各分类显示「空」。点右上角设置旁的导入按钮，选择本地文件或 Library 文件夹。详见 [资源导入教程](IMPORT.md)。
 
-导入文件会写入当前终端的 IndexedDB 缓存，Windows 与浏览器各自保存。移除故事库中的条目或清理站点数据不会删除原文件。请保留原文件。资源实际占用取决于所选文件夹。低配用户可以省略 rig 文件夹。
+- Windows x64 版完整解压后运行 StoryLite.exe。需要 Microsoft Edge WebView2 Runtime。可执行文件未做 Authenticode 签名。
+- Android 版支持 Android 8.0 以上及较新的系统 WebView，含 arm64-v8a、armeabi-v7a、x86_64 和 x86。新包名为 app.storylite.player，能与原内置资源版并存。使用系统文件选择器读取用户授权的本地目录，无网络权限。
+- Web 版完整解压后用近期版本的 Edge 或 Chrome 打开 web/index.html。
+- 底栏独立显示主线、好感、活动、二创。点击画面或按空格推进，左方向键回退，数字键选择，A 自动播放，M 静音，F 全屏，Esc 返回。自动模式跟随指定的默认选项。
+
+## 性能与取舍
+
+共用同一前端和剧情解释器。Windows 原生宿主采用 Win32、C++17 和 WebView2，取消 .NET 桌面宿主依赖。Android 通过 Java 对接系统文件选择器和 WebView，C++17 读取文档片段，每条打开的流最多预读 64 KiB。手机保留本地授权索引，无需在应用中复制整个共享库。
+
+低配设备限制图片预载、动画画布尺寸和解压缓存，默认关掉动态立绘、环境特效和镜头，仍可在设置中单独开启。用户可以在导入时跳过 rig。性能模式与一般模式共用主分支。实际帧率取决于 CPU、图形驱动、内存余量和磁盘。尚未在三代 i3、1 GB 内存与机械硬盘的组合上测试。
 
 ## 模型与兼容性
 
@@ -18,11 +24,11 @@ SLS2 仅包含剧情、指令和资源引用。加载时首先读取目录，选
 - AA 支持旧式有序出口与 AAP2 目标 ID、分支合流、默认选择、结局、地点、背景及弹窗、声音与台词配音、角色站位和高亮、入场与退场、动作、状态和表情。支持字号、颜色和注音。
 - 解析文本中的 wait、bgshake、zmc、st、stm、str、clearST、hidemenu、showmenu、角色 fx 和 AronaTouch 指令。舞台保留返回入口。还原程度取决于本地资源及其索引。
 - 读取常见 AA manifest 覆盖资源路径。角色以静态图片或预采样动画播放。浏览器不直接运行 Unity 预制体、任意 Spine 骨骼、编辑器插件或工程脚本。背景粒子、遮罩、指纹、受击与部分过渡为近似渲染。未知的专用指令、特效和缺失的媒体无法保证还原。
-- Windows 与 Web 使用同一套离线前端。Windows 使用 WebView2 的虚拟主机映射访问安装目录，播放无需网络。
+- 三端使用同一套离线前端。Windows 使用 WebView2 的虚拟主机映射访问安装目录，播放无需网络。
 
 ## 构建、编译与测试
 
-Windows PowerShell 中运行下列命令。构建脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。离线构建可通过 -Sdk 指定同版本 NuGet 包。默认输出 dist/StoryLite。Node.js 20 或以上仅用于命令行编译或测试，不是播放依赖。
+Windows 需 Visual Studio C++ Build Tools、Windows SDK 和 PowerShell。脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。使用 -Sdk 可指定已下载的 NuGet 包。默认输出 dist/StoryLite。Node.js 20+ 仅用于命令行编译和测试。
 
 ```powershell
 .\windows\build.ps1
@@ -32,4 +38,10 @@ node windows/compile.cjs story.json new.slstory
 node windows/compile.cjs story.slstory
 ```
 
-命令行编译器也可在安装 Node 的其他平台使用。输出采用独占创建，避免覆盖已存在的文件。
+Android 在 Windows 主机上使用 JDK 21、Python 3.11+、Android SDK Platform 35、Build Tools 35.0.0 与 NDK 28.2.13676358。设置 JAVA_HOME、ANDROID_SDK_ROOT。将自己的外部签名目录作为第一个参数，目录中使用 theater.p12 和 store.pass，密钥别名 theater。请勿把密钥或口令放进仓库。
+
+```powershell
+python android/build.py D:\private-signing dist/StoryLite.apk
+```
+
+编译器输出使用独占创建，防止覆盖原有文件。Android 构建会核验签名、ZIP 对齐、权限和前端文件一致性。

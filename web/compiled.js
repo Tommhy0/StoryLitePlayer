@@ -89,7 +89,8 @@ const Compiled=(()=>{
    requireValue(count===size);
    const data=JSON.parse(decoder.decode(bytes));
    if(meta.episodes)noMedia(data);
-   if(cache.size>=2)cache.delete(cache.keys().next().value);
+   const limit=typeof low!=='undefined'&&low?1:2;
+   if(cache.size>=limit)cache.delete(cache.keys().next().value);
    if(size<1024*1024)cache.set(key,data);
    return data;
   }

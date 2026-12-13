@@ -12,7 +12,9 @@ function media(path){
  if(!entry)return '';
  const [pack,key]=entry,type=types[key.split('.').pop().toLowerCase()];
  if(!type)return '';
- const url=URL.createObjectURL(pack.blob(key,type));
+ const src=pack.blob(key,type);
+ if(src?.native)return src.url;
+ const url=URL.createObjectURL(src);
  urls.set(path,url);return url;
 }
 async function resourceJSON(key){

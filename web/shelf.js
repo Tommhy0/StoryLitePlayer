@@ -20,23 +20,39 @@ async function exportAA(p){
  try{
   const name=p.file.name.replace(/\.aap2?$/i,'.slstory');
   const data=await Compiled.compile(p.meta);
+  if(window.StoryDevice){await NativeLibrary.save(name,data);return}
   const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(data);
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   report('已编译 '+name+' · '+data.size+' 字节');
  }catch(e){if(e.name!=='AbortError')report('编译失败 · '+e.message)}
 }
-function showShelf(pack=null){
- token++;stop();customStory=false;selection=pack;cat=0;
- change('shelf');clearMedia();currentPack=null;
- lines=[];steps=[];storyResult=chatResult=chatData=null;library.length=0;
- notice.hidden=true;
- $('shelfTitle').textContent=pack?pack.meta.title:'故事库';
- $('drop').hidden=!!packs.size;
- books.replaceChildren();
- if(pack){
-  books.append(button('‹　返回故事库',()=>showShelf(),'return'));
-  pack.meta.episodes.forEach((ep,i)=>card('第 '+(i+1)+' 话',ep.title,()=>startEpisode(pack,i)));
- }else{
+function hasExtraMain(){return [...packs.values()].some(p=>p.meta.episodes&&p.meta.kind==='official')}
+function home(id=cat){
+ token++;stop();customStory=false;selection=null;notice.hidden=true;
+ lines=[];steps=[];storyResult=chatResult=chatData=null;
+ const parts=[...packs.values()].filter(p=>p.meta.section!==undefined);
+ const old=[...packs.values()].filter(p=>p.meta.catalog).at(-1);
+ const all=parts.length?collection(parts):old||collection([]);
+ mount(all,shared(all));
+ library.splice(0,library.length,...all.meta.catalog);
+ for(const key of Object.keys(chapterArt))delete chapterArt[key];
+ Object.assign(chapterArt,all.meta.art);
+ const hero=media(all.meta.hero||'bg/bg_cs_arona2_01.jpg'),brand=media(all.meta.brand||'ui/title.png');
+ $('home').classList.toggle('noArt',!hero||!brand);
+ if(hero)$('hero').src=hero;else $('hero').removeAttribute('src');
+ if(brand)$('brand').src=brand;else $('brand').removeAttribute('src');
+ browse(id).catch(e=>error(e.message));
+}
+function chapters(pack){
+ selection=pack;$('homeBack').hidden=false;$('home').classList.add('detail');
+ sub.hidden=false;sub.replaceChildren(node('span','',pack.meta.title));list.replaceChildren();
+ pack.meta.episodes.forEach((ep,i)=>list.append(button((i+1)+'　'+ep.title,()=>startEpisode(pack,i),'tile episode')));
+ list.scrollTop=0;
+}
+function showShelf(){
+ token++;stop();customStory=false;selection=null;change('shelf');
+ notice.hidden=true;books.replaceChildren();
+ {
   const parts=[...packs.values()].filter(p=>p.meta.section!==undefined);
   if(parts.length){
    const all=collection(parts);
@@ -77,19 +93,18 @@ function openBook(p){
  try{
   report('');
   if(!p.meta.catalog){
-   if(p.meta.episodes.length===1)startEpisode(p,0);
-   else showShelf(p);
+   const target=p.meta.kind==='fan'?3:0;
+   if(view==='shelf'||target!==cat)home(target);
+   if(p.meta.episodes.length===1)startEpisode(p,0);else chapters(p);
    return;
   }
-  mount(p,shared(p));
-  library.splice(0,library.length,...p.meta.catalog);
-  for(const key of Object.keys(chapterArt))delete chapterArt[key];
-  Object.assign(chapterArt,p.meta.art);
-  $('hero').src=media(p.meta.hero||'bg/bg_cs_arona2_01.jpg');
-  $('brand').src=media(p.meta.brand||'ui/title.png');
-  const first=library.findIndex(c=>c.length);
-  if(first===1)cat=1;
-  browse(first).catch(e=>{showShelf();report(e.message)});
+  const first=p.meta.catalog.findIndex(c=>c.length);
+  home(first);
+  if(first===0&&p.meta.catalog[0].length===1&&library[0].length>1){
+   const v=p.meta.catalog[0][0];
+   if(mainMap.active())$('mainSwitch').click();
+   if(v.items.length===1){vol=v;play(v.items[0],$('homeBack'))}else detail(v);
+  }
  }catch(e){showShelf();report(e.message)}
 }
 async function startEpisode(p,i){
@@ -101,13 +116,13 @@ async function startEpisode(p,i){
   mount(p,shared(p));
   storyResult=storyRows(ep);
   if(!storyResult.length)throw Error('本话没有可播放的台词或选项');
-  chatData=null;cat=0;customStory=true;selection=p;episode=[i,'',ep.title];begin();
+  chatData=null;cat=p.meta.kind==='fan'?3:0;customStory=true;selection=p;episode=[i,'',ep.title];begin();
  }catch(e){showShelf();report(e.message)}
 }
 function customEnd(box){
  const i=episode[0]+1,p=selection;
  if(p.meta.episodes[i])box.append(button('下一话　'+p.meta.episodes[i].title,()=>startEpisode(p,i),'choice primary'));
- box.append(button('返回故事库',()=>showShelf(p.meta.episodes.length>1?p:null),'choice'));
+ box.append(button('返回选集',leave,'choice'));
 }
 function update(name,file){
  return new Promise((resolve,reject)=>{
@@ -123,9 +138,9 @@ async function restore(){
   db=await new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=reject});
   const saved=db.transaction('books').objectStore('books').getAll();
   const files=await new Promise((resolve,reject)=>{saved.onsuccess=()=>resolve(saved.result);saved.onerror=reject});
-  for(const file of files)try{packs.set(file.entries?'dir/'+file.name:file.name,file.entries?await ResourceTree.open(file):await StoryFormat.open(file))}catch{report('无法恢复 '+file.name+'，请重新导入')}
+  for(const record of files)try{const file=NativeLibrary.restore(record);packs.set(file.entries?'dir/'+file.name:file.name,file.entries?await ResourceTree.open(file):await StoryFormat.open(file))}catch{report('无法恢复 '+record.name+'，请重新导入')}
  }catch{report('本机存储不可用，本次导入仅在当前窗口有效')}
- showShelf();
+ home(0);
 }
 $('includeRig').checked=!low;
 try{$('includeRig').checked=JSON.parse(localStorage.getItem('sl.rig-import')??String(!low))}catch{}
@@ -156,22 +171,23 @@ async function addBooks(files){
      if(conflict)throw Error('相同分卷已存在，请先移除 '+conflict[0]);
     }
     packs.set(name,p);
-    try{if(!db)throw Error();await update(name,file.entries?ResourceTree.cache(file):file)}catch(error){failures.push(file.name+' 本次可用，无法持久保存 · '+error.message)}
+    try{if(!db)throw Error();await update(name,NativeLibrary.persist(file))}catch(error){failures.push(file.name+' 本次可用，无法持久保存 · '+error.message)}
    }catch(e){failures.push(file.name+' · '+e.message)}
   }
   showShelf();if(!failures.length&&![...packs.values()].some(p=>p.meta.catalog||p.meta.kind==='resources')&&files.some(f=>/\.aap2?$/i.test(f.name)))failures.push('尚未导入资源包，AA 故事将以文字模式播放。');
   report(failures.join('\n'));
  }finally{importing=false;$('import').disabled=$('importFolder').disabled=false}
 }
-$('drop').onclick=$('import').onclick=()=>$('files').click();
-$('importFolder').onclick=()=>$('folder').click();
+$('import').onclick=()=>window.StoryDevice?StoryDevice.pick(false):$('files').click();
+$('importFolder').onclick=()=>window.StoryDevice?StoryDevice.pick(true):$('folder').click();
 $('folder').onchange=$('files').onchange=e=>{addBooks([...e.target.files]);e.target.value=''};
-$('preferences').onclick=()=>$('homeSettings').click();
-$('toShelf').onclick=()=>showShelf();
+$('closeShelf').onclick=()=>{if(!importing)home(cat)};
+$('toShelf').onclick=()=>{report('');showShelf()};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',async e=>{
  e.preventDefault();
- if(view!=='shelf'||theatre.settings.open||importing)return;
+ if(!['home','shelf'].includes(view)||theatre.settings.open||importing)return;
+ if(view!=='shelf')showShelf();
  const entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);
  try{
   if(entries.some(e=>e.isDirectory)){report('正在扫描资源目录…');await addBooks(await ResourceTree.drop(entries))}
@@ -179,5 +195,5 @@ document.addEventListener('drop',async e=>{
  }catch(err){report(err.message)}
 });
 document.addEventListener('keydown',e=>{
- if(view==='shelf'&&selection&&e.key==='Escape'&&!theatre.settings.open)showShelf();
+ if(view==='shelf'&&e.key==='Escape'&&!theatre.settings.open&&!importing)home(cat);
 });
