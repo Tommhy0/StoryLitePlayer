@@ -42,7 +42,7 @@ Library/
 
 ## Windows 和 Web
 
-1. 完整解压程序包。Windows 运行 StoryLite.exe，保留同级 web 文件夹。Web 版用较新的 Edge 或 Chrome 打开 web/index.html。
+1. 在 Windows 的「设置 → 系统 → 关于」查看系统类型，32 位选 x86，64 位选 x64。完整解压到新目录，保留同级 web 文件夹及其中的 fx 目录，运行 StoryLite.exe。Windows 版需要本机已有 WebView2 Runtime。Web 版用较新的 Edge 或 Chrome 打开 web/index.html。
 2. 点右上角向上箭头。内存紧张时取消「导入动态立绘」，再点「导入文件夹」。也可以直接把文件夹拖到选集页。
 3. 选择 Library 并确认系统提示。等待出现官方话数、资源文件数和二创条目。若只显示资源目录，检查是否漏选了 Official 或 Fanmade。
 4. 点左上角「返回」，在底栏选择对应分类。进入有内容的好感分类会打开独立聊天界面，点关闭回到选集。多话故事先选章节，再点话数。

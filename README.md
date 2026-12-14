@@ -6,7 +6,7 @@ Windows、Android 和 Web 离线剧情播放器。支持 .aap、.aap2、SLS2 独
 
 从 Releases 下载对应版本。首次打开时各分类显示「空」。点右上角设置旁的导入按钮，选择本地文件或 Library 文件夹。详见 [资源导入教程](IMPORT.md)。
 
-- Windows x64 版完整解压后运行 StoryLite.exe。需要 Microsoft Edge WebView2 Runtime。可执行文件未做 Authenticode 签名。
+- Windows 32 位系统选 x86 包，64 位系统推荐 x64 包。完整解压后运行 StoryLite.exe。两版均需要预装 Microsoft Edge WebView2 Runtime，离线电脑请提前准备与系统匹配的运行时。可执行文件未做 Authenticode 签名。
 - Android 版支持 Android 8.0 以上及较新的系统 WebView，含 arm64-v8a、armeabi-v7a、x86_64 和 x86。新包名为 app.storylite.player，能与原内置资源版并存。使用系统文件选择器读取用户授权的本地目录，无网络权限。
 - Web 版完整解压后用近期版本的 Edge 或 Chrome 打开 web/index.html。
 - 底栏独立显示主线、好感、活动、二创。点击画面或按空格推进，左方向键回退，数字键选择，A 自动播放，M 静音，F 全屏，Esc 返回。自动模式跟随指定的默认选项。
@@ -16,6 +16,8 @@ Windows、Android 和 Web 离线剧情播放器。支持 .aap、.aap2、SLS2 独
 共用同一前端和剧情解释器。Windows 原生宿主采用 Win32、C++17 和 WebView2，取消 .NET 桌面宿主依赖。Android 通过 Java 对接系统文件选择器和 WebView，C++17 读取文档片段，每条打开的流最多预读 64 KiB。手机保留本地授权索引，无需在应用中复制整个共享库。
 
 低配设备限制图片预载、动画画布尺寸和解压缓存，默认关掉动态立绘、环境特效和镜头，仍可在设置中单独开启。用户可以在导入时跳过 rig。性能模式与一般模式共用主分支。实际帧率取决于 CPU、图形驱动、内存余量和磁盘。尚未在三代 i3、1 GB 内存与机械硬盘的组合上测试。
+
+Windows 3.0.1 的 x86 和 x64 版都带有点击光效和按住拖动的拖尾，默认开启。在「播放设置 → 演出 → 点击光效」可单独关闭。系统设置为减少动画时会暂停光效，低配模式使用 Canvas 2D。点击光效采用离线内置的 [ba-click-fx 1.3.9](https://github.com/CialloKing/ba-click-fx/tree/da861a75bccaf0d8bc6de51596a3e180c0983c98)，附带 [MIT 许可](windows/fx/vendor/ba-click-fx/LICENSE) 和 [第三方声明](windows/fx/vendor/ba-click-fx/THIRD_PARTY_NOTICES.md)。
 
 ## 模型与兼容性
 
@@ -28,10 +30,11 @@ SLS2 仅包含剧情、指令和资源引用。加载时首先读取目录，选
 
 ## 构建、编译与测试
 
-Windows 需 Visual Studio C++ Build Tools、Windows SDK 和 PowerShell。脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。使用 -Sdk 可指定已下载的 NuGet 包。默认输出 dist/StoryLite。Node.js 20+ 仅用于命令行编译和测试。
+在 64 位 Windows 上安装 Visual Studio C++ Build Tools（含 x86/x64 工具）、Windows SDK 和 PowerShell。脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。使用 -Sdk 可指定已下载的 NuGet 包。默认构建 x64 到 dist/StoryLite，指定 -Arch x86 则输出到 dist/StoryLite-x86。运行对应的 StoryLite.exe --self-test 会检查四个分类、光效模块、分支播放和回退，成功时退出码为 0。Node.js 20+ 仅用于命令行编译和测试。
 
 ```powershell
 .\windows\build.ps1
+.\windows\build.ps1 -Arch x86
 node --test tests/formats.test.js
 node windows/compile.cjs story.aap2 story.slstory
 node windows/compile.cjs story.json new.slstory

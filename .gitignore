@@ -1,5 +1,6 @@
 *
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/FORMAT.md
 !/web/
@@ -22,5 +23,12 @@
 !/android/res/values/style.xml
 !/windows/compile.cjs
 !/windows/build.ps1
+!/windows/fx/
+!/windows/fx/windows.js
+!/windows/fx/vendor/
+!/windows/fx/vendor/ba-click-fx/
+!/windows/fx/vendor/ba-click-fx/*.js
+!/windows/fx/vendor/ba-click-fx/LICENSE
+!/windows/fx/vendor/ba-click-fx/THIRD_PARTY_NOTICES.md
 !/tests/
 !/tests/formats.test.js

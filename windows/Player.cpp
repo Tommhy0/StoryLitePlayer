@@ -113,7 +113,27 @@ static HRESULT configure(HRESULT status,ICoreWebView2Controller* ctrl){
         [](ICoreWebView2* page,ICoreWebView2NavigationCompletedEventArgs* e){
             BOOL success=FALSE;e->get_IsSuccess(&success);
             if(!success){PostQuitMessage(2);return S_OK;}
-            return page->ExecuteScript(L"typeof addBooks==='function' && !!window.theatre && document.querySelectorAll('#tabs button').length===4 && typeof Compiled==='object'",
+            return page->ExecuteScript(LR"JS((()=>{
+                if(typeof addBooks!=='function'||!window.theatre||document.querySelectorAll('#tabs button').length!==4||
+                   typeof Compiled!=='object'||!document.getElementById('opt-clickFX'))return false;
+                const ep={title:'test',start:'a',nodes:[
+                    {id:'a',lines:[{text:'FIRST'}],options:[{text:'NEXT',to:'b'}]},
+                    {id:'b',lines:[{text:'LAST'}]}
+                ]};
+                const episodes=[Compiled.unpack(ep.title,Compiled.plan(ep))];
+                theatre.cfg.speed=0;
+                theatre.cfg.choice=false;
+                startEpisode({meta:{kind:'fan',title:'test',episodes},files:new Map()},0);
+                if(view!=='stage'||$('words').textContent!=='FIRST')return false;
+                next();
+                const choice=$('options').querySelector('button');
+                if(!choice)return false;
+                choice.click();
+                next();
+                if($('words').textContent!=='LAST')return false;
+                undo();undo();
+                return lines[pos][0]==='q'&&!!$('options').querySelector('button');
+            })())JS",
                 Callback<ICoreWebView2ExecuteScriptCompletedHandler>([](HRESULT hr,LPCWSTR json){
                     PostQuitMessage(SUCCEEDED(hr)&&json&&wcscmp(json,L"true")==0?0:1);return S_OK;
                 }).Get());
