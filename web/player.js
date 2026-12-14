@@ -16,6 +16,7 @@ let view='home',cat=0,vol=null,episode=null,filter='',returnFocus,token=0,scroll
 const list=$('list'),sub=$('sub'),notice=$('notice');
 function change(to){
  view=to;
+ theatre.setLobby(to==='home');
  $('shelf').hidden=to!=='shelf';
  const inTalk=cat===1&&!!library[1]?.length;
  $('home').hidden=to!=='home'||inTalk;
@@ -329,7 +330,11 @@ document.addEventListener('keydown',e=>{
   if(view!=='home'||!notice.hidden)leave();else if(selection)browse(cat,true);else if(mainMap.active())mainMap.back();else if(vol)browse(cat,true);else if(cat)browse(0);
   return
  }
- if(e.ctrlKey||e.altKey||e.metaKey||view==='home'||e.repeat)return;
+ if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ if(view==='home'){
+  if(e.key.toLowerCase()==='m'&&!e.target.closest('input,textarea,[contenteditable]'))$('volume').click();
+  return;
+ }
  const k=e.key.toLowerCase();
  if((k===' '||k==='enter')&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible')&&e.target.offsetParent)return;
  if(view==='chat'){

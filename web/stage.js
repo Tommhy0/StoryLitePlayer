@@ -3,7 +3,7 @@ window.theatre=(()=>{
  const el=id=>document.getElementById(id),stage=el('stage'),root=el('actor'),bg=el('backdrop'),veil=el('veil');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const light=!!window.storyLowMemory||!!window.StoryDevice?.lowMemory()||navigator.hardwareConcurrency<=4||navigator.deviceMemory<=2;
- const cfg={speed:reduced?0:32,choice:!reduced,cast:!reduced,live:!reduced&&!light,trans:!reduced,camera:!reduced&&!light,weather:!reduced&&!light,bgm:30,se:54};
+ const cfg={speed:reduced?0:32,choice:!reduced,cast:!reduced,live:!reduced&&!light,trans:!reduced,camera:!reduced&&!light,weather:!reduced&&!light,lobby:true,lobbyVolume:30,bgm:30,se:54};
  try{Object.assign(cfg,JSON.parse(localStorage.getItem('storylite-playback-2')||'{}'))}catch{}
  const settings=el('settings'),controls=el('controls');
  const groups=el('groups');
@@ -15,20 +15,25 @@ window.theatre=(()=>{
  ['演出','声音'].forEach((label,i)=>{
   const b=document.createElement('button');b.textContent=label;b.onclick=()=>selectGroup(i);groups.append(b);
  });
- for(const [id,label,max] of [['speed','文字速度',65],['choice','选项动效'],['cast','人物动作与表情符号'],['live','动态立绘与眨眼'],['trans','背景转场'],['camera','镜头平移与震动'],['weather','环境特效'],['bgm','背景音乐',100],['se','剧情音效',100]]){
+ const lobbyInfo=document.createElement('small');
+ const audioControls=[['lobby','大厅音乐'],['lobbyVolume','大厅音量',100],['bgm','剧情音乐',100],['se','剧情音效',100],['mute','全部静音']];
+ for(const [id,label,max] of [['speed','文字速度',65],['choice','选项动效'],['cast','人物动作与表情符号'],['live','动态立绘与眨眼'],['trans','背景转场'],['camera','镜头平移与震动'],['weather','环境特效'],...audioControls]){
   const l=document.createElement('label'),input=document.createElement('input'),value=document.createElement('output');
-  l.dataset.group=id==='bgm'||id==='se'?1:0;
+  l.dataset.group=audioControls.some(([key])=>key===id)?1:0;
   l.append(Object.assign(document.createElement('span'),{textContent:label}));input.id='opt-'+id;input.type=max?'range':'checkbox';
   input.setAttribute('aria-label',label);
+  if(id==='lobby'){lobbyInfo.id='lobbyInfo';l.firstChild.append(lobbyInfo);input.setAttribute('aria-describedby','lobbyInfo')}
   if(max){input.min=id==='speed'?11:0;input.max=max;input.value=id==='speed'?cfg.speed?76-cfg.speed:65:cfg[id]}
   else input.checked=cfg[id];
   const update=()=>{value.textContent=id==='speed'?(cfg.speed?Math.round(1000/cfg.speed)+' 字/秒':'即时'):cfg[id]+'%'};
   if(max){l.append(input,value);update()}else l.append(input);
   input.oninput=()=>{
+   if(id==='mute'){el('volume').click();return}
    cfg[id]=max?id==='speed'?(+input.value===65?0:76-input.value):+input.value:input.checked;
    if(max)update();
    try{localStorage.setItem('storylite-playback-2',JSON.stringify(cfg))}catch{}
    syncVolume();stage.classList.toggle('plain',!cfg.choice);
+   if(id==='lobby'||id==='lobbyVolume')syncLobby();
    if(id==='speed'&&!cfg.speed)finishText();
    if(id==='live'||id==='cast'||id==='weather')redraw();
    if(id==='camera'&&!cfg.camera){
@@ -68,14 +73,15 @@ window.theatre=(()=>{
   if(url.startsWith('local/')){
    try{
     const response=await fetch(url);
-    if(!response.ok)return;
+    if(!response.ok)return false;
     const blob=await response.blob();
     if(ticket!==p.ticket)return;
     url=p.local=URL.createObjectURL(blob);
-   }catch{return}
+   }catch{return false}
   }
   p.src=url;
   if(play&&!document.hidden)playAudio(p);
+  return true;
  }
  function release(p){
   p.ticket=(p.ticket||0)+1;
@@ -83,14 +89,61 @@ window.theatre=(()=>{
   p.pause();p.removeAttribute('src');p.load();
  }
  function playAudio(p){
+  const ticket=p.ticket;
+  p.blocked=false;
   p.play().catch(e=>{
+   if(ticket!==p.ticket)return;
    if(e.name==='NotAllowedError')p.blocked=true;
    else if(e.name!=='AbortError')console.warn('媒体加载失败',p.src,e.message);
   });
  }
- document.addEventListener('pointerdown',()=>{
-  const p=players[current];if(track&&p?.blocked){p.blocked=false;playAudio(p)}
- },true);
+ // Lobby audio never uses a story crossfade slot or project-scoped music overrides.
+ const lobby=new Audio();
+ lobby.loop=true;
+ let atHome=false,lobbyKey='',lobbySource='',lobbyPosition=0;
+ function describeLobby(){
+  lobbyInfo.textContent=!lobbyKey?'缺少 music/12.ogg':lobby.error?'音轨无法播放':muted?'已全部静音':'Shooting Stars';
+ }
+ lobby.onerror=describeLobby;
+ function syncLobby(){
+  lobby.volume=cfg.lobbyVolume/100;
+  if(!atHome||!lobbyKey||!cfg.lobby||!cfg.lobbyVolume||muted||document.hidden){
+   lobby.pause();return;
+  }
+  const url=media(lobbyKey);
+  if(!url)return;
+  if(url!==lobbySource){
+   if(lobbySource)release(lobby);
+   lobbySource=url;
+   // Android may finish a document read after the reader has already left home.
+   const loading=sourceAudio(lobby,url,false),ticket=lobby.ticket;
+   loading.then(ok=>{
+    if(ticket!==lobby.ticket)return;
+    if(ok){
+     if(lobbyPosition>0)lobby.currentTime=lobbyPosition;
+     syncLobby();
+    }
+    else if(ok===false){lobbySource='';lobbyInfo.textContent='读取失败，请重新导入'}
+   });
+  }else if(lobby.paused&&lobby.hasAttribute('src')&&!lobby.error)playAudio(lobby);
+ }
+ function setLobby(home){
+  atHome=home;
+  if(home){
+   lobbyKey=['music/12.ogg','music/shooting stars.ogg','music/shooting_stars.ogg'].find(k=>sources.has(k))||'';
+   describeLobby();
+  }
+  if(!home&&lobbySource){
+   if(lobby.readyState)lobbyPosition=lobby.currentTime;
+   release(lobby);lobbySource='';
+  }
+  syncLobby();
+ }
+ function unlock(){
+  const p=players[current];if(track&&p?.blocked)playAudio(p);
+  if(atHome&&lobby.blocked)syncLobby();
+ }
+ for(const event of ['pointerdown','pointerup','keydown'])document.addEventListener(event,unlock,true);
  function syncVolume(){
   for(const p of players){p.muted=muted;p.volume=Math.min(1,p.gain*cfg.bgm*(p.cue?.[2]??1)/100)}
   voice.muted=muted;voice.volume=cfg.se/100;
@@ -139,6 +192,7 @@ window.theatre=(()=>{
   }
  }
  document.addEventListener('visibilitychange',()=>{
+  syncLobby();
   if(document.hidden){
    cancelEffects();for(const s of [voice,...sounds,...players])s.pause();
   }else{if(track)playAudio(players[current]);if(voice.currentTime>0&&!voice.ended)playAudio(voice)}
@@ -457,5 +511,5 @@ window.theatre=(()=>{
   cancelEffects();song(0);clearTimeout(preload);
   for(const s of sounds)s.pause();
  }
- return {show,reset,end,choose,finishText,type,settings,cfg,muted(v){muted=v;syncVolume()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice}}};
+ return {show,reset,end,choose,finishText,type,settings,cfg,setLobby,muted(v){muted=v;el('opt-mute').checked=v;syncVolume();describeLobby();syncLobby()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice,lobby}}};
 })();

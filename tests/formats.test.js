@@ -78,3 +78,12 @@ test('shared resource cache retains original bytes and voice keys',async()=>{
  assert.equal(await p.blob('bg/b.jpg','image/jpeg').text(),'123');
  assert.equal(await p.blob('voices/x.wav','audio/wav').text(),'abc');
 });
+test('lobby music aliases read the full file even when WebView requires an explicit slice end',async()=>{
+ const file={size:4,slice(start,end,type){return new Blob(['OggS']).slice(start,end??0,type)}};
+ for(const path of ['music/12.ogg','music/Theme_12.ogg','music/12.mp3']){
+  const p=await tree.open({name:'Resources',entries:[[path,file]]});
+  assert.equal(p.meta.music[12],path);
+  const clip=p.blob(p.meta.music[12],path.endsWith('.mp3')?'audio/mpeg':'audio/ogg');
+  assert.equal(await clip.text(),'OggS');
+ }
+});

@@ -40,6 +40,12 @@ Library/
       └─ voices/
 ```
 
+## 大厅音乐
+
+选集大厅循环播放《Shooting Stars》。已导入含有 `Resources/music/12.ogg` 的共享库时无需再次导入。若设置提示缺少音轨，可以单独建立 `LobbyMusic/music/12.ogg`，选择「导入文件夹」并选中 `LobbyMusic`。请使用自己有权使用的本地文件。若手头是 MP3、WAV 或 M4A，保留原扩展名，如 `music/12.mp3`。
+
+返回大厅，打开右上角齿轮，选择「声音」。确认「大厅音乐」已开启、「大厅音量」大于零且「全部静音」已关闭。网页首次打开可能需要先点一下页面。大厅开关和音量单独保存，不会改变剧情音乐音量。应用进入后台时暂停播放。
+
 ## Windows 和 Web
 
 1. 在 Windows 的「设置 → 系统 → 关于」查看系统类型，32 位选 x86，64 位选 x64。完整解压到新目录，保留同级 web 文件夹及其中的 fx 目录，运行 StoryLite.exe。Windows 版需要本机已有 WebView2 Runtime。Web 版用较新的 Edge 或 Chrome 打开 web/index.html。

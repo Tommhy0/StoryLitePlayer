@@ -23,7 +23,11 @@ const ResourceTree=(()=>{
    if(!item||item.size>32*1024*1024)throw Error('缺少或无法读取 '+key);
    return JSON.parse(await item.text());
   };
-  const blob=(k,type)=>files.get(k.toLowerCase())?.slice(0,undefined,type);
+  // Older Android WebViews coerce an explicit undefined end to zero.
+  function blob(k,type){
+   const file=files.get(k.toLowerCase());
+   return file?.slice(0,file.size,type);
+  }
   return {files,json,blob,name};
  }
  async function open(record){

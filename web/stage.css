@@ -57,6 +57,7 @@
 #controls{display:flex;flex-direction:column;gap:0;min-height:0;padding:0 18px;margin:12px;background:#f3f5f6;border-radius:5px;overflow:auto}
 #controls label{display:flex;align-items:center;gap:8px;border-bottom:1px solid #d7dfe2;min-height:60px;font-size:17px;font-weight:650;cursor:pointer}
 #controls label>span{padding-left:9px;border-left:3px solid #75d1e6}
+#lobbyInfo{display:block;font-size:12px;font-weight:500;line-height:1.35;color:#426187}
 #controls input{margin-left:auto;cursor:pointer;appearance:none}
 #controls output{font-size:14px;color:#426187;text-align:right;width:80px}
 #controls input[type=range]{width:44%;min-width:50px;height:44px;background:radial-gradient(circle 10px at 11px,#d0d7da 96%,transparent),radial-gradient(circle 10px at calc(100% - 11px),#d0d7da 96%,transparent)}
