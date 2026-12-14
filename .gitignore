@@ -32,3 +32,16 @@
 !/windows/fx/vendor/ba-click-fx/THIRD_PARTY_NOTICES.md
 !/tests/
 !/tests/formats.test.js
+!/skills/
+!/skills/storylite-package/
+!/skills/storylite-package/SKILL.md
+!/skills/storylite-package/VERSION
+!/skills/storylite-package/agents/
+!/skills/storylite-package/agents/openai.yaml
+!/skills/storylite-package/references/
+!/skills/storylite-package/references/format.md
+!/skills/storylite-package/references/aa-bundle.md
+!/skills/storylite-package/scripts/
+!/skills/storylite-package/scripts/slstory.py
+!/skills/storylite-package/scripts/aa_bundle.py
+!/skills/storylite-package/scripts/xxhash32.py

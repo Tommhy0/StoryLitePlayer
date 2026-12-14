@@ -28,6 +28,20 @@ SLS2 仅包含剧情、指令和资源引用。加载时首先读取目录，选
 - 读取常见 AA manifest 覆盖资源路径。角色以静态图片或预采样动画播放。浏览器不直接运行 Unity 预制体、任意 Spine 骨骼、编辑器插件或工程脚本。背景粒子、遮罩、指纹、受击与部分过渡为近似渲染。未知的专用指令、特效和缺失的媒体无法保证还原。
 - 三端使用同一套离线前端。Windows 使用 WebView2 的虚拟主机映射访问安装目录，播放无需网络。
 
+## 剧情打包技能
+
+[storylite-package 2.1.0](skills/storylite-package/SKILL.md) 可将剧本编译为纯剧情 `.slstory`，也可把 AAP/AAP2 工程与引用到的自定义素材打包为离线文件夹。使用 Python 3.10 或更高版本。播放器本身无需安装技能。
+
+从 [技能发行页](https://github.com/Tommhy0/StoryLitePlayer/releases/tag/skill-v2.1.0) 下载 ZIP，解压后将整个 `storylite-package` 文件夹放入 Codex 的 `~/.agents/skills/` 或 Claude 的 `~/.claude/skills/`。也可以直接复制仓库中 `skills/` 下的同名目录。若已有旧版，请先备份。
+
+在技能目录下运行以下命令。请替换示例路径，输出目录须尚未创建。
+
+```powershell
+python scripts/aa_bundle.py "D:/AA/故事.aap2" "D:/导出/故事分享包" --no-global
+```
+
+检查 `report.json` 中的缺失项和未匹配引用。导入时选择整个 `Fanmade` 文件夹，所需的官方素材另行导入。详见 [AA 工程打包说明](skills/storylite-package/references/aa-bundle.md) 与 [剧本格式示例](skills/storylite-package/references/format.md)。
+
 ## 构建、编译与测试
 
 在 64 位 Windows 上安装 Visual Studio C++ Build Tools（含 x86/x64 工具）、Windows SDK 和 PowerShell。脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。使用 -Sdk 可指定已下载的 NuGet 包。默认构建 x64 到 dist/StoryLite，指定 -Arch x86 则输出到 dist/StoryLite-x86。运行对应的 StoryLite.exe --self-test 会检查四个分类、光效模块、分支播放和回退，成功时退出码为 0。Node.js 20+ 仅用于命令行编译和测试。

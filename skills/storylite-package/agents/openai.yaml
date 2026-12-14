@@ -1,0 +1,4 @@
+interface:
+  display_name: "StoryLite 剧情打包"
+  short_description: "制作并验证 StoryLite 离线故事、分支和外部资源索引"
+  default_prompt: "使用 $storylite-package 将剧本编译为纯剧情 .slstory，保留原格式资源和外部引用。"
