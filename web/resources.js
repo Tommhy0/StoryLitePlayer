@@ -1,4 +1,5 @@
 'use strict';
+const MemorialStore=typeof module!=='undefined'?require('./memorial.js'):window.MemorialStore;
 const ResourceTree=(()=>{
  const valid=/\.(?:webp|jpe?g|png|ogg|wav|mp3|m4a|woff2)$/i;
  const stem=s=>s.split('/').at(-1).replace(/\.[^.]+$/,'');
@@ -33,6 +34,7 @@ const ResourceTree=(()=>{
  async function open(record){
   if(record.cache)record={...record,entries:record.entries.map(([k,start,len])=>[k,record.cache.slice(start,start+len)])};
   const pack=directory(record.name,record.entries);
+  if(pack.files.has('memorial.json'))return MemorialStore.open(pack,record);
   const d=pack.files.has('resources.json')?await pack.json('resources.json'):{};
   const m=pack.files.has('manifest.json')?await pack.json('manifest.json'):{};
   const obj=()=>Object.create(null);
@@ -70,6 +72,7 @@ const ResourceTree=(()=>{
  }
  function split(files){
   const stories=[],groups=new Map(),paths=files.map(file=>[clean(file.webkitRelativePath||file.relativeName||file.name),file]);
+  const memorials=MemorialStore.partition(paths);
   const roots=paths.filter(([p])=>/(^|\/)(resources|manifest)\.json$/i.test(p)).map(([p])=>p.slice(0,p.lastIndexOf('/')+1)).sort((a,b)=>b.length-a.length);
   const titles=new Set(paths.filter(([p])=>/\.(aap2?|slstory)$/i.test(p)).map(([p])=>stem(p)));
   for(const [p,file] of paths){
@@ -89,7 +92,7 @@ const ResourceTree=(()=>{
    else group.entries.push([rel,file]);
    groups.set(root,group);
   }
-  return [...groups.values(),...stories];
+  return [...groups.values(),...stories,...memorials];
  }
  async function drop(items){
   const files=[];

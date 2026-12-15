@@ -13,7 +13,9 @@
 <link rel="stylesheet" href="shelf.css">
 <link rel="stylesheet" href="performance.css">
 <link rel="stylesheet" href="cast.css">
+<link rel="stylesheet" href="memorial-view.css">
 <script defer src="compiled.js"></script>
+<script defer src="memorial.js"></script>
 <script defer src="resources.js"></script>
 <script defer src="formats.js"></script>
 <script defer src="theme.js"></script>
@@ -25,10 +27,16 @@
 <script defer src="cast.js"></script>
 <script defer src="cast-ui.js"></script>
 <script defer src="main-map.js"></script>
+<script defer src="memorial-index.js"></script>
+<script defer src="bond-stage.js"></script>
 <script defer src="player.js"></script>
 <script defer src="talk.js"></script>
 <script defer src="native.js"></script>
 <script defer src="shelf.js"></script>
+<script defer src="memorial-folders.js"></script>
+<script defer src="memorial-sources.js"></script>
+<script defer src="memorial-control.js"></script>
+<script defer src="memorial-view.js"></script>
 </head>
 <body class="ba-theme">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -54,6 +62,14 @@
  <symbol id="pen" viewBox="0 0 64 64" stroke-width="3" stroke-linejoin="round">
   <path fill="url(#ice)" d="M9 8h36v47H9z"/><path fill="white" d="M14 11h35v40H14z"/>
   <path d="M21 21h18M21 28h10M21 35h5" stroke="#70ccee"/><path fill="#ffd340" d="M29 46l3-12 21-22 8 8-22 23z"/><path d="M34 33l7 7"/>
+ </symbol>
+ <symbol id="memory-icon" viewBox="0 0 64 64" stroke-width="3" stroke-linejoin="round">
+  <path fill="url(#ice)" d="m12 16 38-9 10 42-39 9z"/>
+  <rect x="5" y="13" width="45" height="42" rx="5" fill="white"/>
+  <path fill="url(#ice)" d="M11 19h33v25H11z"/>
+  <path fill="white" d="m24 25 12 7-12 7z"/>
+  <path stroke="#70ccee" d="M20 49h15"/>
+  <path fill="#ffd340" d="m49 3 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
  </symbol>
  <symbol id="upload" viewBox="0 0 24 24"><path d="M4 14v6h16v-6M12 15V3M6 9l6-6 6 6" stroke-width="2.25"/></symbol>
  <symbol id="gear" viewBox="0 0 24 24"><path fill="#d6f4ff" d="m9.6 2-.7 2.6-2 .9-2.4-.7L2 9l2 2v2l-2 2 2.5 4.2 2.4-.7 2 .9.7 2.6h4.8l.7-2.6 2-.9 2.4.7L22 15l-2-2v-2l2-2-2.5-4.2-2.4.7-2-.9-.7-2.6Z"/><circle fill="white" cx="12" cy="12" r="3.8"/></symbol>
@@ -108,11 +124,11 @@
    </div>
   </div>
  </section>
- <nav id="tabs" class="ba-bottom-nav" aria-label="剧情分类"></nav>
+ <nav id="tabs" class="ba-bottom-nav" aria-label="剧情与记忆大厅"></nav>
 </main>
 <section id="stage" hidden>
  <div id="scene" data-ba-fx="off">
-  <div id="backdrop"></div><div id="weather"></div><div id="actor"></div><div id="cg"></div><div id="overlays"></div><div id="touch" hidden></div><div id="veil"></div>
+  <div id="backdrop"></div><div id="weather"></div><div id="actor"></div><div id="cg"></div><canvas id="bondScene" hidden aria-hidden="true"></canvas><div id="overlays"></div><div id="touch" hidden></div><div id="veil"></div>
   <div id="place" hidden></div>
   <div id="dialogue" aria-live="polite"><strong id="speaker"></strong><div id="words"></div><i></i></div>
   <div id="caption" hidden></div>
@@ -170,9 +186,10 @@
  <header><button id="closeShelf" aria-label="返回选集"><svg><use href="#back"/></svg> 返回</button></header>
  <main>
   <div class="heading"><div><small>LOCAL FILES</small><h2 id="shelfTitle">资源管理</h2></div>
-   <div class="importers"><button id="importFolder">导入文件夹</button><input id="folder" type="file" webkitdirectory multiple hidden>
+   <div class="importers"><button id="importMemorial" class="mem-import"><svg aria-hidden="true"><use href="#memory-icon"/></svg>导入记忆大厅</button>
+   <button id="importFolder">导入文件夹</button><input id="folder" type="file" webkitdirectory multiple hidden>
    <button id="import" class="accent">＋　导入文件</button></div>
-   <input id="files" type="file" accept=".aap,.aap2,.slstory" multiple hidden>
+   <input id="files" type="file" accept=".aap,.aap2,.slstory,.json" multiple hidden>
   </div>
   <label class="rig-option"><input type="checkbox" id="includeRig"> 导入动态立绘 <small>低配设备可跳过，仍保留表情和动作</small></label>
   <div id="status" role="status"></div>
@@ -180,8 +197,35 @@
   <details class="guide"><summary>如何导入资源与剧情</summary>
   <p>首次使用选「导入文件夹」，选择包含 Resources、Official 和 Fanmade 的 Library 目录。也可以只选 Resources，再使用「导入文件」添加分卷或二创。</p>
   <p>支持 .slstory、.aap、.aap2。关闭「导入动态立绘」可节省内存和存储。手机请将解压后的文件夹放在本机，保留导入时选择的位置。</p>
+  <p>选「导入记忆大厅」，选择含 assets、audio 和 zh-CN.yaml 的 memorial 目录，或选择 l2d 目录。也可以分次选择模型、配音和字幕目录。模型按需读取，不受「导入动态立绘」开关影响。底栏可直接观看。另导入配套的 memorial-index.json 后，可显示角色名称并在匹配的好感剧情中切入。</p>
   <p>文件只在本机使用。移除条目不会删除源文件。</p></details>
   <footer>首次使用可导入整个 Library 文件夹 · 后续可单独添加剧情</footer>
  </main>
 </section>
+<dialog id="memory" aria-labelledby="memTitle">
+ <canvas id="memCanvas" aria-label="轻触对话，滑动或长按头顶摸头"></canvas>
+ <div class="memTop">
+  <button id="memExit" title="返回" aria-label="返回" autofocus><svg><use href="#back"/></svg></button>
+  <span id="memTitle">记忆大厅</span>
+  <button id="memChoose" title="切换场景" aria-label="切换场景" hidden><svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg></button>
+  <button id="memAudio" title="静音" aria-label="静音"><svg><use href="#sound"/></svg></button>
+  <button id="memHide" title="隐藏界面，轻触画面恢复" aria-label="隐藏界面"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3.8"/></svg></button>
+ </div>
+ <div id="memSpeech" hidden><b id="memName"></b><div id="memLine" aria-live="polite"></div><i></i></div>
+ <div id="memState" role="status"></div>
+ <section id="memList" aria-label="本地记忆大厅" hidden>
+  <header><h2>记忆大厅</h2><span id="memCount" role="status"></span>
+   <button id="memImport" class="mem-import" aria-label="导入记忆大厅" title="选择记忆大厅文件夹"><svg aria-hidden="true"><use href="#upload"/></svg>导入<span>记忆大厅</span></button>
+   <input id="memFolder" type="file" webkitdirectory multiple hidden>
+  </header>
+  <div class="memFilter">
+   <input id="memSearch" type="search" placeholder="搜索学生或模型编号" aria-label="搜索学生或模型编号">
+   <select id="memLang" aria-label="优先语音"><option value="zh">中配优先</option><option value="ja">日配优先</option><option value="ko">韩配优先</option></select>
+  </div>
+  <p id="memNotice" role="status" hidden></p>
+  <div id="memRows"></div>
+  <div id="memHint" hidden>轻触人物对话　·　滑动或长按头顶摸头</div>
+  <details id="memIssues" hidden><summary></summary><p></p></details>
+ </section>
+</dialog>
 </body></html>

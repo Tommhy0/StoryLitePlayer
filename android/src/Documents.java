@@ -17,7 +17,7 @@ import org.json.*;
 /** System document grants only. The page sees opaque IDs, not content URIs. */
 public final class Documents {
     static { System.loadLibrary("storyio"); }
-    private static final int FILES=61,TREE=62,SAVE=63;
+    private static final int FILES=61,TREE=62,SAVE=63,MEMORY=64;
     private final Activity parent;
     private final WebView view;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -41,13 +41,19 @@ public final class Documents {
         m.getMemoryInfo(info);
         return m.isLowRamDevice()||info.totalMem<=2304L*1024*1024;
     }
-    @JavascriptInterface public void pick(boolean folder){
+    private void picking(int code,String text){
+        js((code==MEMORY?"memoryReport(":"report(")+JSONObject.quote(text)+")");
+    }
+    @JavascriptInterface public void pick(boolean folder){ request(folder?TREE:FILES); }
+    @JavascriptInterface public void pickMemorial(){ request(MEMORY); }
+    private void request(int code){
+        boolean folder=code!=FILES;
         parent.runOnUiThread(()->{
             Intent i=new Intent(folder?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
             if(!folder)i.setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
             i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            try{parent.startActivityForResult(i,folder?TREE:FILES);}catch(Exception e){message("设备缺少系统文件选择器");}
+            try{parent.startActivityForResult(i,code);}catch(Exception e){picking(code,"设备缺少系统文件选择器");}
         });
     }
     @JavascriptInterface public void exportStory(String name,String data){
@@ -73,12 +79,12 @@ public final class Documents {
                 }catch(Exception e){message("保存失败");}
             });return;
         }
-        if(code!=TREE&&code!=FILES)return;
-        message("正在读取本地目录…");
+        if(code!=TREE&&code!=FILES&&code!=MEMORY)return;
+        picking(code,"正在读取本地目录…");
         io.execute(()->{
             try{
                 final Catalog cat=new Catalog();
-                if(code==TREE){
+                if(code==TREE||code==MEMORY){
                     grant(uri);
                     String root=DocumentsContract.getTreeDocumentId(uri);
                     Uri doc=DocumentsContract.buildDocumentUriUsingTree(uri,root);
@@ -93,13 +99,13 @@ public final class Documents {
                         }
                     }else{grant(uri);info(uri,cat,false);}
                 }
-                if(cat.uris.isEmpty()){message("没有找到支持的本地文件");return;}
+                if(cat.uris.isEmpty()){picking(code,"没有找到支持的本地文件");return;}
                 try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(new File(storage,cat.id))))){
                     for(String s:cat.uris)out.writeUTF(s);
                 }
                 picked=cat.items.toString().getBytes(StandardCharsets.UTF_8);
-                js("NativeLibrary.receive()");
-            }catch(Exception e){message("读取失败，请从本机存储重新选择文件或文件夹。");}
+                js("NativeLibrary.receive("+(code==MEMORY)+")");
+            }catch(Exception e){picking(code,"读取失败，请从本机存储重新选择文件或文件夹。");}
         });
     }
     private void grant(Uri u) throws IOException {
@@ -115,7 +121,7 @@ public final class Documents {
             if(size<=0||name==null||name.contains("/")||name.contains("\\")||name.equals(".."))return;
             String lower=name.toLowerCase(Locale.ROOT);
             int dot=lower.lastIndexOf('.');
-            if(dot<0||!"|slstory|aap|aap2|json|jpg|jpeg|png|webp|ogg|mp3|wav|m4a|woff2|skel|".contains("|"+lower.substring(dot+1)+"|"))return;
+            if(dot<0||(!lower.endsWith(".atlas.txt")&&!lower.equals("zh-cn.yaml")&&!lower.equals("zh-cn.yml")&&!"|slstory|aap|aap2|json|jpg|jpeg|png|webp|ogg|mp3|wav|m4a|woff2|skel|moc3|atlas|".contains("|"+lower.substring(dot+1)+"|")))return;
             if(uris.size()>=50000)throw new IOException();
             items.put(new JSONObject().put("id",id+"-"+uris.size()).put("name",name).put("size",size).put("path",path));
             uris.add(u.toString());

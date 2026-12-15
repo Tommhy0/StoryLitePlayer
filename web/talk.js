@@ -33,6 +33,12 @@ window.talk=(()=>{
   for(const ep of v.items){
    const b=button('',()=>play(ep,b),'episode');
    b.dataset.id=ep[0];b.append(node('small','',ep[1]),node('span','',ep[2]));
+   const memory=BondStage.info(v,ep);
+   if(memory){
+    const badge=node('em','mt-memory','记忆大厅');
+    badge.title=memory.silent?'本话使用本地记忆大厅的语音字幕':'剧情中会切入记忆大厅，缺少对应模型时按普通剧情播放';
+    b.append(badge);
+   }
    b.insertAdjacentHTML('beforeend',icon('message'));f.append(castPreview.row(b,ep[1]+' · '+ep[2],[ep],currentPack,v.short));
   }
   episodes.replaceChildren(f);$('mtProfile').scrollTop=0;

@@ -9,7 +9,15 @@ Windows、Android 和 Web 离线剧情播放器。支持 .aap、.aap2、SLS2 独
 - Windows 32 位系统选 x86 包，64 位系统推荐 x64 包。完整解压后运行 StoryLite.exe。两版均需要预装 Microsoft Edge WebView2 Runtime，离线电脑请提前准备与系统匹配的运行时。可执行文件未做 Authenticode 签名。
 - Android 版支持 Android 8.0 以上及较新的系统 WebView，含 arm64-v8a、armeabi-v7a、x86_64 和 x86。新包名为 app.storylite.player，能与原内置资源版并存。使用系统文件选择器读取用户授权的本地目录，无网络权限。
 - Web 版完整解压后用近期版本的 Edge 或 Chrome 打开 web/index.html。
-- 底栏独立显示主线、好感、活动、二创。点击画面或按空格推进，左方向键回退，数字键选择，A 自动播放，M 静音，F 全屏，Esc 返回。自动模式跟随指定的默认选项。
+- 底栏提供主线、好感、活动、二创和记忆大厅。点击画面或按空格推进，左方向键回退，数字键选择，A 自动播放，M 静音，F 全屏，Esc 返回。自动模式跟随指定的默认选项。
+
+## 记忆大厅
+
+在资源管理或底栏「记忆大厅」中选择「导入记忆大厅」，关联你已有的本地场景目录。轻触播放对话，从头顶滑动或长按可触发摸头。可用动作、语音和字幕取决于导入的文件。
+
+独立观看不需要剧情包。要在好感剧情中切换到对应场景，还需导入与剧情版本相符的 `memorial-index.json`。播放器只提供读取索引和播放演出的功能，仓库不附带角色目录、剧情时序表、取景数据或场景资源。详见 [导入方法](IMPORT.md#记忆大厅)。
+
+Spine 4.2 播放模块在首次使用时从本地加载。运行库版权及使用、分发条件见 [Spine Runtimes 许可](runtime/spine-LICENSE.txt)。如需重建模块，可运行 `npm install --prefix runtime --no-save esbuild@0.28.2 @esotericsoftware/spine-core@4.2.121` 和 `node runtime/spine-build.cjs`。正常使用播放器无需安装 npm 依赖。
 
 ## 出场角色预览
 
@@ -56,12 +64,12 @@ python scripts/aa_bundle.py "D:/AA/故事.aap2" "D:/导出/故事分享包" --no
 
 ## 构建、编译与测试
 
-在 64 位 Windows 上安装 Visual Studio C++ Build Tools（含 x86/x64 工具）、Windows SDK 和 PowerShell。脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。使用 -Sdk 可指定已下载的 NuGet 包。默认构建 x64 到 dist/StoryLite，指定 -Arch x86 则输出到 dist/StoryLite-x86。运行对应的 StoryLite.exe --self-test 会检查四个分类、光效模块、分支播放和回退，成功时退出码为 0。Node.js 20+ 仅用于命令行编译和测试。
+在 64 位 Windows 上安装 Visual Studio C++ Build Tools（含 x86/x64 工具）、Windows SDK 和 PowerShell。脚本下载固定版本的 WebView2 SDK 并核对 SHA-256。使用 -Sdk 可指定已下载的 NuGet 包。默认构建 x64 到 dist/StoryLite，指定 -Arch x86 则输出到 dist/StoryLite-x86。运行对应的 StoryLite.exe --self-test 会检查五个入口、记忆大厅运行库、光效模块、分支播放和回退，成功时退出码为 0。Node.js 20+ 可用于编译和测试。
 
 ```powershell
 .\windows\build.ps1
 .\windows\build.ps1 -Arch x86
-node --test tests/formats.test.js
+node --test tests/*.test.js
 node windows/compile.cjs story.aap2 story.slstory
 node windows/compile.cjs story.json new.slstory
 node windows/compile.cjs story.slstory

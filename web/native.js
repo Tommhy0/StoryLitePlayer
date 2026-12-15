@@ -34,12 +34,12 @@ const NativeLibrary=(()=>{
   }
   return file.entries?ResourceTree.cache(file):file;
  }
- async function receive(){
+ async function receive(memory=false){
   try{
    const items=await (await fetch('picked.json',{cache:'no-store'})).json();
    if(!items.length)throw Error('没有找到支持的文件');
-   await addBooks(items.map(r=>new DocumentSlice(r)));
-  }catch(e){report(e.message)}
+   await addBooks(items.map(r=>new DocumentSlice(r)),memory);
+  }catch(e){(memory?memoryReport:report)(e.message)}
  }
  async function save(name,blob){
   const reader=new FileReader();

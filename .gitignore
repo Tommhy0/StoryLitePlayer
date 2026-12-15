@@ -7,6 +7,16 @@
 !/web/*.js
 !/web/*.css
 !/web/index.html
+# Keep generated local lookup data and demo bundles out of program commits.
+/web/bond-cues.js
+/web/memorial-catalog.js
+/web/memorial-focus.js
+/web/bridge-bond.js
+/web/twilight.js
+!/runtime/
+!/runtime/runtime.js
+!/runtime/spine-build.cjs
+!/runtime/spine-LICENSE.txt
 !/windows/
 !/windows/Player.cpp
 !/IMPORT.md
@@ -33,6 +43,11 @@
 !/tests/
 !/tests/formats.test.js
 !/tests/cast.test.js
+!/tests/memorial.test.js
+!/tests/memorial-control.test.js
+!/tests/memorial-folders.test.js
+!/tests/memorial-sources.test.js
+!/tests/memorial-index.test.js
 !/skills/
 !/skills/storylite-package/
 !/skills/storylite-package/SKILL.md

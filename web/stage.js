@@ -145,12 +145,14 @@ window.theatre=(()=>{
  }
  for(const event of ['pointerdown','pointerup','keydown'])document.addEventListener(event,unlock,true);
  function syncVolume(){
+  window.BondStage?.volume();
   for(const p of players){p.muted=muted;p.volume=Math.min(1,p.gain*cfg.bgm*(p.cue?.[2]??1)/100)}
   voice.muted=muted;voice.volume=cfg.se/100;
   for(const s of sounds){s.muted=muted;s.volume=cfg.se/100*(s.level??1)}
  }
  function song(id){
-  if(id&&!media('music/'+id+'.ogg'))id=0;
+  const url=id&&(media('music/'+id+'.ogg')||window.BondStage?.music(id));
+  if(id&&!url)id=0;
   if(id===track)return;
   clearInterval(fadeTimer);
   const old=players[current],gain=old?.gain||0;
@@ -158,7 +160,7 @@ window.theatre=(()=>{
   const p=id?players[current=current===0?1:0]:null;
   if(p){
    p.pause();p.gain=old?0:1;p.blocked=false;p.cue=stageAssets.tracks[id]||[0,0,1];
-   p.loop=!p.cue[1];syncVolume();sourceAudio(p,media('music/'+id+'.ogg'));
+   p.loop=!p.cue[1];syncVolume();sourceAudio(p,url);
   }
   for(const other of players)if(other!==p&&other!==old){other.pause();other.gain=0}
   if(!old)return;
@@ -511,5 +513,5 @@ window.theatre=(()=>{
   cancelEffects();song(0);clearTimeout(preload);
   for(const s of sounds)s.pause();
  }
- return {show,reset,end,choose,finishText,type,settings,cfg,setLobby,muted(v){muted=v;el('opt-mute').checked=v;syncVolume();describeLobby();syncLobby()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice,lobby}}};
+ return {show,reset,end,choose,cueMusic:song,finishText,type,settings,cfg,setLobby,muted(v){muted=v;el('opt-mute').checked=v;syncVolume();describeLobby();syncLobby()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice,lobby}}};
 })();

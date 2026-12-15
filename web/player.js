@@ -36,6 +36,10 @@ const tabs=['主线剧情','好感剧情','活动剧情','二创剧情'].map((la
  const b=button('',()=>browse(i));b.innerHTML=icon(['book','bond-icon','event-icon','pen'][i])+'<span>'+label+'</span>';
  $('tabs').append(b);return b;
 });
+// This opens a separate viewer. Preserve the current book, chapter and scroll position.
+const memoryTab=button('',()=>MemoryViewer.open());
+memoryTab.id='openMemory';memoryTab.setAttribute('aria-haspopup','dialog');memoryTab.setAttribute('aria-controls','memory');
+memoryTab.innerHTML=icon('memory-icon')+'<span>记忆大厅</span>';$('tabs').append(memoryTab);
 const library=window.library;
 async function browse(id,restore=false){
  const turn=++token,previous=cat;cat=id;vol=null;selection=null;
@@ -114,6 +118,7 @@ const options=$('options');
 let lines=[],pos=0,auto=false,timer,chatTimer,advanceChat=null,chatData=null,chatNext=0,inEvent=false;
 let steps=[],lastSpeaker='',mute=false,choiceTimer=null;
 function stop(){
+ BondStage.stop();
  clearTimeout(timer);clearTimeout(chatTimer);clearTimeout(choiceTimer);choiceTimer=null;
  advanceChat=null;setAuto(false);theatre.reset();options.replaceChildren();
 }
@@ -136,6 +141,7 @@ async function play(ep,b){
   if(turn!==token)return;
   [storyResult,chatResult]=data;
   if(!storyResult?.length)throw Error();
+  if(cat===1&&!customStory)BondStage.prepare(vol,ep,storyResult);
   notice.hidden=true;
   if(chat&&chatResult?.groups[chat[0]])startChat(chat[0]);else begin();
  }catch{if(turn===token)error('未能读取「'+ep[2]+'」，请检查播放器文件。')}
@@ -144,7 +150,10 @@ async function play(ep,b){
 function paginate(rows){
  const limit=innerWidth<=540||innerHeight<490?54:94;
  return rows.flatMap(row=>{
-  if(row[0]==='q')return [[row[0],row[1].map(([q,ans,def])=>[q,typeof ans==='function'?ans:paginate(ans),def]),...row.slice(2)]];
+  if(row[0]==='q'){
+   const split=[[row[0],row[1].map(([q,ans,def])=>[q,typeof ans==='function'?ans:paginate(ans),def]),...row.slice(2)]];
+   BondStage.copy(row,split);return split;
+  }
   if(row[1].length<=limit||/\[(?:ruby=|size=|[0-9a-f]{6})/i.test(row[1]))return [row];
   const parts=[];let rest=row[1];
   while(rest.length>limit){
@@ -155,11 +164,11 @@ function paginate(rows){
   }
   parts.push([row[0],rest,...row.slice(2)]);
   for(const part of parts.slice(1))part[7]={...Direction.inherit(row[7]||{}),slots:row[7]?.slots?.map(s=>[...s.slice(0,5),'','','',s[8]]),near:row[7]?.near};
-  return parts;
+  BondStage.copy(row,parts);return parts;
  });
 }
 function begin(){
- inEvent=!!chatData;change('stage');lines=paginate(storyResult);steps=[];pos=0;show();
+ inEvent=!!chatData;change('stage');lines=paginate(BondStage.sequence(storyResult));steps=[];pos=0;show();
 }
 function setAuto(on){
  auto=on;clearTimeout(timer);$('auto').setAttribute('aria-pressed',on);
@@ -167,7 +176,7 @@ function setAuto(on){
 }
 function schedule(){
  clearTimeout(timer);
- if(view!=='stage'||document.hidden||theatre.settings.open||pos>=lines.length)return;
+ if(view!=='stage'||document.hidden||theatre.settings.open||pos>=lines.length||BondStage.timed())return;
  const r=lines[pos],fx=r[7]||{};
  if(r[0]==='fx'&&!fx.touch&&(fx.wait!=null||!fx.screens?.length&&!fx.popup)){
   timer=setTimeout(next,fx.wait??(fx.zoom?.[3]||fx.shake&&380||fx.t?.[1]||80));return;
@@ -180,7 +189,7 @@ function schedule(){
  }
  const advance=()=>{
   const voice=theatre.status().voice;
-  if(fx.voice&&!voice.paused&&!voice.ended){timer=setTimeout(advance,140);return}
+  if(fx.voice&&!voice.paused&&!voice.ended||BondStage.busy()){timer=setTimeout(advance,140);return}
   next();
  };
  timer=setTimeout(advance,Math.max(fx.wait||0,r[0]==='p'?1500:Math.min(18000,Math.max(2100,1050+r[1].length*145))));
@@ -209,17 +218,19 @@ function answer(i){
  choiceTimer=theatre.choose(options,i,()=>{
   choiceTimer=null;
   const reply=['d',text,customStory?(currentPack.meta.reader||'我'):'老师',r[3],'',r[5],'',{...Direction.inherit(r[7]||{}),slots:keep}];
-  lines.splice(pos+1,0,reply);
+  BondStage.copy(r,[reply]);lines.splice(pos+1,0,reply);
   for(let j=0;j<after.length;j+=2048)lines.splice(pos+2+j,0,...after.slice(j,j+2048));
   steps.push([pos,after.length+1]);pos++;show();
  })??null;
 }
 function show(skip=false){
  clearTimeout(timer);theatre.finishText();options.hidden=true;options.replaceChildren();
+ while(pos<lines.length&&BondStage.omit(lines[pos]))pos++;
  $('undo').disabled=!steps.length;$('auto').disabled=pos>=lines.length;
  $('progress').style.transform='scaleX('+Math.min(1,(pos+1)/lines.length)+')';
  for(const id of ['dialogue','place','caption'])$(id).hidden=true;
  if(pos>=lines.length){
+  BondStage.stop();
   setAuto(false);
   if(inEvent){theatre.reset();inEvent=false;change('chat');chatGroup(chatNext);return}
   theatre.end();
@@ -228,7 +239,11 @@ function show(skip=false){
   endActions(options);return;
  }
  const r=lines[pos],[kind,text,who,art,person,song,em,fx]=r;
- theatre.show(r,skip,lines.slice(pos+1,pos+6));
+ const upcoming=lines.slice(pos+1,pos+6);
+ const live=BondStage.show(r,skip,cat===1?lines.slice(pos+1,pos+14):upcoming,()=>show(skip),()=>{theatre.finishText();next()});
+ if(live?.pending)return;
+ if(BondStage.omit(r)){show(skip);return}
+ theatre.show(live?.row||r,skip,upcoming);
  if(kind==='q'){
   options.hidden=false;
   text.forEach(([label,,def],i)=>{
@@ -245,9 +260,13 @@ function show(skip=false){
   $('dialogue').hidden=false;$('speaker').textContent=who;
   theatre.type($('words'),text||('（'+em+'）'),fx?.text,skip);
  }
+ if(live?.join&&typeof lines[pos-1]?.[1]==='string'&&kind!=='q'&&kind!=='fx'){
+  const prior=node('span','bond-prior',lines[pos-1][1]);
+  (kind==='s'?$('caption'):$('words')).prepend(prior);
+ }
  schedule();
 }
-theatre.onSettings(()=>clearTimeout(timer),schedule);
+theatre.onSettings(()=>{clearTimeout(timer);queueMicrotask(BondStage.sync)},()=>{BondStage.sync();schedule()});
 function endActions(box){
  if(customStory){customEnd(box);return}
  const next=vol.items[vol.items.indexOf(episode)+1];
@@ -328,7 +347,7 @@ document.addEventListener('visibilitychange',()=>{
  else if(view==='chat'&&advanceChat)chatTimer=setTimeout(advanceChat,500);
 });
 document.addEventListener('keydown',e=>{
- if(theatre.settings.open||castPreview.dialog.open||view==='shelf')return;
+ if(theatre.settings.open||castPreview.dialog.open||$('memory').open||view==='shelf')return;
  if(cat===1&&library[1]?.length&&view!=='stage'&&window.talk.handleKey(e))return;
  if(e.key==='Escape'){
   if(view!=='home'||!notice.hidden)leave();else if(selection)browse(cat,true);else if(mainMap.active())mainMap.back();else if(vol)browse(cat,true);else if(cat)browse(0);

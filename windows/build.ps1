@@ -28,7 +28,12 @@ try {
  }
 } finally { $archive.Dispose() }
 $web=New-Item -ItemType Directory -Force -Path (Join-Path $dir 'web')
-Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..\web') -File | Where-Object { $_.Extension -in '.css','.js','.html' } | Copy-Item -Destination $web.FullName
+$sourceWeb=Join-Path $PSScriptRoot '..\web'
+$index=[IO.File]::ReadAllText((Join-Path $sourceWeb 'index.html'))
+$entries=[regex]::Matches($index,'(?:src|href)="([A-Za-z0-9_-]+\.(?:css|js))"')
+$webFiles=@('index.html','spine-local.js') + @($entries | ForEach-Object { $_.Groups[1].Value })
+foreach($name in $webFiles){ Copy-Item -LiteralPath (Join-Path $sourceWeb $name) -Destination $web.FullName }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\runtime\spine-LICENSE.txt') -Destination $dir
 $fx=New-Item -ItemType Directory -Force -Path (Join-Path $web.FullName 'fx')
 $vendor=New-Item -ItemType Directory -Force -Path (Join-Path $fx.FullName 'vendor\ba-click-fx')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fx\windows.js') -Destination $fx.FullName

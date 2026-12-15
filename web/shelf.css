@@ -16,7 +16,21 @@
 .rig-option small{color:#526e89}.rig-option input{accent-color:#129bca;width:18px;height:18px;margin:0}
 @media(max-width:560px){.importers{gap:7px;flex-wrap:wrap;justify-content:end;max-width:49%}.importers button{font-size:14px;padding:8px 12px!important}.compile{padding:9px}.bookcard strong{font-size:16px}}
 @media(max-width:540px){#home .menu-bar{gap:6px}#home .menu-bar h2{font-size:17px}#home .menu-bar #homeFull{display:none}#home .menu-bar #mainSwitch span{display:none}#home .menu-bar #mainSwitch{width:40px;padding:0}#home .menu-bar #mainSwitch svg{display:block;width:23px;height:23px;stroke:#294863}}
-#home .ba-bottom-nav button{width:min(25%,300px)}
+#home .ba-bottom-nav button{width:min(20%,300px);min-width:0;white-space:nowrap}
+#mainSwitch:not([hidden])+#toShelf{margin-left:0}
+#home .ba-bottom-nav button span{line-height:1.4}
+@media(min-width:641px) and (max-width:800px){#home .ba-bottom-nav button{font-size:14px;gap:5px}#home .ba-bottom-nav svg{width:35px}}
+@media(max-width:360px){#home .ba-bottom-nav button{font-size:12px;letter-spacing:0}}
+@media(max-height:530px) and (max-width:460px){#home #tabs button{flex-direction:column;gap:0;padding-bottom:4px}#tabs svg{height:23px}}
+@media(max-width:730px){
+ #shelf .heading{flex-direction:column;align-items:stretch;gap:11px;margin-bottom:18px}
+ #shelf .importers{justify-content:flex-start;flex-wrap:wrap;gap:8px;max-width:none}
+ #shelf .importers button{padding:10px 9px!important;font-size:14px;white-space:nowrap}
+}
+@media(max-width:430px){
+ #shelf .importers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #importMemorial{grid-column:1/-1}
+}
 @media(max-height:530px) and (max-width:640px){#home .ba-bottom-nav button{font-size:12px;gap:2px}#home .ba-bottom-nav svg{width:26px}}
 #books{display:grid;gap:13px}
 .bookrow{display:flex;align-items:center;gap:12px}

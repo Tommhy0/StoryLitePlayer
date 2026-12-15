@@ -1,7 +1,12 @@
 'use strict';
 const packs=new Map(),books=$('books'),statusLine=$('status');
 let selection=null,db;
-function report(s){statusLine.textContent=s}
+function report(s){statusLine.classList.remove('mem-ok');statusLine.textContent=s}
+function memoryReport(message,good=false){
+ const line=$('memory').open?$('memNotice'):statusLine;
+ line.textContent=message;line.classList.toggle('mem-ok',good);
+ if(line.id==='memNotice')line.hidden=!message;
+}
 function shared(p){
  const id=p.file?.name.replace(/\.[^.]+$/,'');
  return [...packs.values()].filter(q=>q!==p&&(q.meta.catalog||q.meta.kind==='resources')&&(!q.meta.scope||q.meta.scope===id||q.meta.scope===p.meta.title||q.meta.scope===p.meta.project))
@@ -55,6 +60,31 @@ function showShelf(){
  notice.hidden=true;books.replaceChildren();
  {
   const parts=[...packs.values()].filter(p=>p.meta.section!==undefined);
+  if(MemorialIndex.info){
+   const {models,episodes}=MemorialIndex.info;
+   const row=card('记忆大厅 · 外部索引',models+' 个模型编号 · '+episodes+' 话',null,true);
+   const remove=button('×',async()=>{
+    if(importing)return;
+    try{
+     if(db)await update(indexRecord,null);
+     MemorialIndex.apply(null);await MemorySources.rescan();showShelf();memoryReport('已移除索引，保留本地模型和文件。',true);
+    }catch(e){report('移除索引失败 · '+e.message)}
+   },'remove');
+   remove.title='移除记忆大厅索引';remove.setAttribute('aria-label',remove.title);row.append(remove);
+  }
+  if(window.MemorySources?.available().length||window.MemorySources?.hasManual){
+   const row=card('记忆大厅 · 只读关联',MemorySources.available().length+' 个本地场景',()=>MemoryViewer.open());
+   if(MemorySources.hasManual){
+    const remove=button('×',async()=>{
+     if(importing)return;
+     try{
+      if(db)await update(memoryRecord,null);
+      await MemorySources.detach();showShelf();memoryReport('已解除手动关联，原文件仍保留在本机。',true);
+     }catch(e){report('解除关联失败 · '+e.message)}
+    },'remove');
+    remove.title='解除手动关联的记忆大厅目录';remove.setAttribute('aria-label',remove.title);row.append(remove);
+   }
+  }
   if(parts.length){
    const all=collection(parts);
    card('官方剧情 · '+all.meta.catalog.flat().reduce((total,v)=>total+v.items.length,0)+' 话','进入选集',()=>{if(!importing)openBook(all)});
@@ -68,6 +98,11 @@ function showShelf(){
   }
   for(const [name,p] of packs){
   if(p.meta.section!==undefined)continue;
+  if(p.meta.kind==='memorial'){
+   const playable=p.descriptor.model.kind==='spine';
+   const row=card(playable?'记忆大厅 · Spine':'记忆大厅 · Cubism 仅存储',p.meta.title,playable?()=>{if(!importing)MemoryViewer.open(p.meta.id)}:null,!playable);
+   row.append(removeButton(name,p.meta.title));continue;
+  }
   const d=p.meta,resource=d.kind==='resources';
   const label=resource?'资源目录 · '+p.files.size+' 个文件':d.catalog?'官方合集 · '+d.catalog.flatMap(c=>c).reduce((sum,v)=>sum+v.items.length,0)+' 话':(/\.aap2?$/i.test(name)?name.split('.').pop().toUpperCase():d.kind==='official'?'官方':'二创')+' · '+d.episodes.length+' 话';
   const row=card(label,d.title,()=>{if(!importing)openBook(p)},resource);
@@ -139,26 +174,67 @@ async function restore(){
   db=await new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=reject});
   const saved=db.transaction('books').objectStore('books').getAll();
   const files=await new Promise((resolve,reject)=>{saved.onsuccess=()=>resolve(saved.result);saved.onerror=reject});
-  for(const record of files)try{const file=NativeLibrary.restore(record);packs.set(file.entries?'dir/'+file.name:file.name,file.entries?await ResourceTree.open(file):await StoryFormat.open(file))}catch{report('无法恢复 '+record.name+'，请重新导入')}
+  const index=files.find(item=>item.memoryIndex);
+  if(index)try{MemorialIndex.apply(MemorialIndex.parse(index.memoryIndex))}catch(e){report(e.message)}
+  for(const record of files)try{
+   if(record.memoryIndex)continue;
+   if(record.memoryLinks){
+    if(!window.MemorySources)await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+    await MemorySources.attach(record.memoryLinks.map(native=>NativeLibrary.restore({native})),{only:true});
+    continue;
+   }
+   const file=NativeLibrary.restore(record);
+   packs.set(file.entries?'dir/'+file.name:file.name,file.entries?await ResourceTree.open(file):await StoryFormat.open(file));
+  }catch{report('无法恢复 '+record.name+'，请重新导入')}
  }catch{report('本机存储不可用，本次导入仅在当前窗口有效')}
  home(0);
 }
 $('includeRig').checked=!low;
 try{$('includeRig').checked=JSON.parse(localStorage.getItem('sl.rig-import')??String(!low))}catch{}
 $('includeRig').onchange=()=>{try{localStorage.setItem('sl.rig-import',JSON.stringify($('includeRig').checked))}catch{}};
+const memoryRecord='@local/memory-links',indexRecord='@local/memorial-index';
 const ready=restore();
+window.StoryLiteMemorial=MemorialStore.api(packs,ready);
 let importing=false;
-async function addBooks(files){
+async function addBooks(files,only=false){
  if(importing)return;
- importing=true;$('import').disabled=$('importFolder').disabled=true;
- await ready;
+ const buttons=['import','importFolder','importMemorial','memImport'].map($);
+ const notify=only?memoryReport:report;
+ importing=true;for(const b of buttons)b.disabled=true;
  const failures=[];
  try{
-  const records=ResourceTree.split(files);
-  if(!records.length)failures.push('没有找到可导入的剧情或资源目录。');
+  if(only)notify('正在检查记忆大厅目录…',true);
+  await ready;
+  const indexes=files.filter(f=>f.name.toLowerCase()===MemorialIndex.fileName);
+  if(indexes.length>1)throw Error('请选择一个记忆大厅索引。');
+  let updated=false;
+  if(indexes.length){
+   const memoryIndex=await MemorialIndex.read(indexes[0]);
+   if(!MemorialIndex.info||confirm('替换当前记忆大厅索引？已关联的模型和剧情会保留。')){
+    MemorialIndex.apply(memoryIndex);updated=true;
+    try{await update(indexRecord,{name:MemorialIndex.fileName,memoryIndex})}
+    catch{failures.push('索引仅在当前窗口有效，重启后请重新导入。')}
+   }
+   files=files.filter(f=>f!==indexes[0]);
+   if(!updated&&!files.length)return;
+  }
+  const link=await MemorySources.attach(files,{only});
+  if(updated&&!link.handled)await MemorySources.rescan();
+  const records=only?ResourceTree.split(link.remaining).filter(r=>r.entries&&r.name.startsWith('memorial/')):ResourceTree.split(link.remaining);
+  if(link.handled){
+   failures.push(...MemorySources.issues.slice(0,4));
+   if(window.StoryDevice&&files[0]?.native){
+    try{
+     const memoryLinks=MemorySources.nativeLinks();
+     if(memoryLinks.length)await update(memoryRecord,{name:'记忆大厅',memoryLinks});
+    }catch{failures.push('本次关联可用，重启后请重新选择记忆大厅目录。')}
+   }
+  }
+  if(!updated&&!link.handled&&!records.length)failures.push(only?'没有找到记忆大厅。请选择含模型和图集的 memorial 或 l2d 目录。':'没有找到可导入的剧情或资源目录。');
+  if(link.handled&&!MemorySources.available().length&&!failures.length)failures.push('已关联配套文件，等待选择对应的大厅模型目录。');
   const incoming=new Set();
   for(const file of records){
-   report('正在读取 '+file.name);
+   notify('正在读取 '+file.name);
    try{
     if(file.entries&&!$('includeRig').checked)file.entries=file.entries.filter(([key])=>!/^rig\//i.test(key));
     if(file.entries&&!file.entries.length)throw Error('未选中可导入的资源');
@@ -175,10 +251,27 @@ async function addBooks(files){
     try{if(!db)throw Error();await update(name,NativeLibrary.persist(file))}catch(error){failures.push(file.name+' 本次可用，无法持久保存 · '+error.message)}
    }catch(e){failures.push(file.name+' · '+e.message)}
   }
-  showShelf();if(!failures.length&&![...packs.values()].some(p=>p.meta.catalog||p.meta.kind==='resources')&&files.some(f=>/\.aap2?$/i.test(f.name)))failures.push('尚未导入资源包，AA 故事将以文字模式播放。');
-  report(failures.join('\n'));
- }finally{importing=false;$('import').disabled=$('importFolder').disabled=false}
+  if(!only||view==='shelf')showShelf();
+  if(only){
+   if($('memory').open)await MemoryViewer.refreshList();
+   const count=(await MemorySources.list()).length;
+   if(!failures.length){
+    const note=link.handled&&!window.StoryDevice?' · 本次打开有效':'';
+    notify((updated?'索引已加载 · ':'')+'可观看 '+count+' 个记忆大厅'+note,true);return;
+   }
+  }else if(!failures.length&&![...packs.values()].some(p=>p.meta.catalog||p.meta.kind==='resources')&&files.some(f=>/\.aap2?$/i.test(f.name)))failures.push('尚未导入资源包，AA 故事将以文字模式播放。');
+  notify(failures.join('\n'));
+ }catch(err){notify('读取失败 · '+err.message)}
+ finally{importing=false;for(const b of buttons)b.disabled=false}
 }
+$('importMemorial').onclick=$('memImport').onclick=()=>{
+ if(importing)return;
+ if(window.StoryDevice)StoryDevice.pickMemorial();else $('memFolder').click();
+};
+$('memFolder').onchange=e=>{
+ const files=[...e.target.files];e.target.value='';
+ if(files.length)addBooks(files,true);
+};
 $('import').onclick=()=>window.StoryDevice?StoryDevice.pick(false):$('files').click();
 $('importFolder').onclick=()=>window.StoryDevice?StoryDevice.pick(true):$('folder').click();
 $('folder').onchange=$('files').onchange=e=>{addBooks([...e.target.files]);e.target.value=''};
@@ -187,7 +280,7 @@ $('toShelf').onclick=()=>{report('');showShelf()};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',async e=>{
  e.preventDefault();
- if(!['home','shelf'].includes(view)||theatre.settings.open||castPreview.dialog.open||importing)return;
+ if(!['home','shelf'].includes(view)||theatre.settings.open||castPreview.dialog.open||$('memory').open||importing)return;
  if(view!=='shelf')showShelf();
  const entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);
  try{
@@ -196,5 +289,5 @@ document.addEventListener('drop',async e=>{
  }catch(err){report(err.message)}
 });
 document.addEventListener('keydown',e=>{
- if(view==='shelf'&&e.key==='Escape'&&!theatre.settings.open&&!importing)home(cat);
+ if(view==='shelf'&&e.key==='Escape'&&!theatre.settings.open&&!$('memory').open&&!importing)home(cat);
 });

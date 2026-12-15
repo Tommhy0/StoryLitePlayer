@@ -58,7 +58,26 @@ static LRESULT CALLBACK events(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     case WM_SETFOCUS:if(controller)controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);return 0;
     case WM_CLOSE:DestroyWindow(hwnd);return 0;
     case WM_DESTROY:PostQuitMessage(0);return 0;
-    case WM_TIMER:if(testing)PostQuitMessage(4);return 0;
+    case WM_TIMER:
+        if(!testing)return 0;
+        if(w==1){PostQuitMessage(4);return 0;}
+        if(w==2&&web){
+            KillTimer(hwnd,2);
+            web->ExecuteScript(LR"JS((()=>{
+                if(!window.LocalSpine||!$('memRows').childElementCount)return 0;
+                const good=$('memory').open&&!$('memList').hidden&&typeof LocalSpine.load==='function'&&
+                    typeof MemorialFolders.scan==='function'&&typeof window.MemorialIndex?.read==='function'&&
+                    typeof BondStage.show==='function';
+                $('memExit').click();
+                return good?1:-1;
+            })())JS",Callback<ICoreWebView2ExecuteScriptCompletedHandler>([](HRESULT hr,LPCWSTR value){
+                if(FAILED(hr)||!value)PostQuitMessage(5);
+                else if(wcscmp(value,L"0")==0)SetTimer(window,2,160,nullptr);
+                else PostQuitMessage(wcscmp(value,L"1")==0?0:5);
+                return S_OK;
+            }).Get());
+        }
+        return 0;
     }
     return DefWindowProc(hwnd,msg,w,l);
 }
@@ -114,7 +133,8 @@ static HRESULT configure(HRESULT status,ICoreWebView2Controller* ctrl){
             BOOL success=FALSE;e->get_IsSuccess(&success);
             if(!success){PostQuitMessage(2);return S_OK;}
             return page->ExecuteScript(LR"JS((()=>{
-                if(typeof addBooks!=='function'||!window.theatre||document.querySelectorAll('#tabs button').length!==4||
+                if(typeof addBooks!=='function'||!window.theatre||document.querySelectorAll('#tabs button').length!==5||
+                   !$('tabs').contains($('openMemory'))||!$('importMemorial')||!$('memImport')||
                    typeof Compiled!=='object'||!document.getElementById('opt-clickFX'))return false;
                 const ep={title:'test',start:'a',nodes:[
                     {id:'a',lines:[{text:'FIRST'}],options:[{text:'NEXT',to:'b'}]},
@@ -132,10 +152,16 @@ static HRESULT configure(HRESULT status,ICoreWebView2Controller* ctrl){
                 next();
                 if($('words').textContent!=='LAST')return false;
                 undo();undo();
-                return lines[pos][0]==='q'&&!!$('options').querySelector('button');
+                if(lines[pos][0]!=='q'||!$('options').querySelector('button'))return false;
+                theatre.cfg.lobby=false;
+                $('openMemory').click();
+                MemoryViewer.loadRuntime();
+                return $('memory').open;
             })())JS",
                 Callback<ICoreWebView2ExecuteScriptCompletedHandler>([](HRESULT hr,LPCWSTR json){
-                    PostQuitMessage(SUCCEEDED(hr)&&json&&wcscmp(json,L"true")==0?0:1);return S_OK;
+                    if(SUCCEEDED(hr)&&json&&wcscmp(json,L"true")==0)SetTimer(window,2,160,nullptr);
+                    else PostQuitMessage(1);
+                    return S_OK;
                 }).Get());
         }).Get(),&token);
     fit();

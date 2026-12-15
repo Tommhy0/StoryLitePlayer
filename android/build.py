@@ -1,7 +1,10 @@
 """Windows-hosted Android build. JAVA_HOME, ANDROID_SDK_ROOT and an external signing directory are required."""
 from pathlib import Path
-import os, sys, subprocess, tempfile, zipfile, hashlib
+import os, sys, subprocess, tempfile, zipfile, hashlib, re
 root=Path(__file__).resolve().parent
+web=root.parent/'web'
+html=(web/'index.html').read_text(encoding='utf8')
+pages={'index.html','spine-local.js',*re.findall(r'(?:src|href)="([A-Za-z0-9_-]+\.(?:css|js))"',html)}
 sdk=Path(os.environ['ANDROID_SDK_ROOT'])
 java=Path(os.environ['JAVA_HOME'])/'bin'
 bt=sdk/'build-tools/35.0.0'
@@ -31,8 +34,8 @@ with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
             lib=work/'libstoryio.so'
             run(clang,'--target='+target+'-linux-android'+('eabi' if target=='armv7a' else '')+'26','-std=c++17','-O3','-shared','-fPIC','-fvisibility=hidden','-fno-exceptions','-fno-rtti','-static-libstdc++','-Wl,-z,max-page-size=16384','-Wl,--gc-sections','-s','-o',lib,root/'src/storyio.cpp')
             z.write(lib,'lib/'+abi+'/libstoryio.so')
-        for f in sorted((root.parent/'web').iterdir()):
-            if f.suffix in {'.html','.css','.js'}:z.write(f,'assets/theater/'+f.name)
+        z.write(root.parent/'runtime/spine-LICENSE.txt','assets/theater/spine-LICENSE.txt')
+        for name in sorted(pages):z.write(web/name,'assets/theater/'+name)
     unsigned=work/'aligned.apk'
     run(bt/'zipalign.exe','4',base,unsigned)
     signer=[java/'java.exe','-jar',bt/'lib/apksigner.jar']
@@ -43,5 +46,5 @@ with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
     assert 'uses-permission' not in report and 'app.storylite.player' in report
     with zipfile.ZipFile(output) as z:
         assert not z.testzip()
-        assert all(z.read('assets/theater/'+p.name)==p.read_bytes() for p in (root.parent/'web').iterdir() if p.suffix in {'.css','.html','.js'})
+        assert all(z.read('assets/theater/'+name)==(web/name).read_bytes() for name in pages)
 print(output,output.stat().st_size,hashlib.sha256(output.read_bytes()).hexdigest())

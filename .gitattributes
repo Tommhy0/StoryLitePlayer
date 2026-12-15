@@ -1,2 +1,4 @@
 windows/fx/vendor/ba-click-fx/** -text
 skills/storylite-package/** -text
+web/spine-local.js -text
+runtime/spine-LICENSE.txt -text
