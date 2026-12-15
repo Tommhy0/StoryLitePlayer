@@ -396,9 +396,14 @@ window.theatre=(()=>{
     }
    }
   }
-  if(!cfg.live){skin.rig?.dispose();return}
+  const frozen=!cfg.live;
+  if(frozen){
+   if(typeof RigRotation==='undefined'||!RigRotation.candidate(k)){skin.rig?.dispose();return}
+   skin.dataset.live='hold';
+  }
+  if(skin.rig&&skin.rig.frozen!==frozen)skin.rig.dispose();
   if(skin.rig)skin.rig.update(f,bright);
-  else portraits.attach(skin,k,f,bright).catch(()=>{});
+  else portraits.attach(skin,k,f,bright,frozen).catch(()=>{});
  }
  function act(body,cmd){
   const jump=[[0,0],[.15,-4.08],[.4,-4.45],[.75,-.7],[1,0]];

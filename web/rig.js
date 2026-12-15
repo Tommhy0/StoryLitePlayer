@@ -2,24 +2,45 @@
 window.portraits=(()=>{
  const cache=new Map(),jobs=new Map(),active=new Set(),pool=[];
  const unpack=text=>new Int16Array(Uint8Array.from(atob(text),c=>c.charCodeAt(0)).buffer);
- window.receiveRig=(id,[duration,n,faces,layers],url)=>{
-  if(!jobs.has(id))return;
+ window.receiveRig=(id,[duration,n,faces,layers],url,done=jobs.get(id))=>{
+  if(!done||jobs.get(id)!==done)return;
+  if(!Number.isFinite(duration)||duration<=0||!Number.isInteger(n)||n<1||!faces||!Array.isArray(layers))throw Error('Invalid rig header');
   const atlas=new Image();atlas.src=url;
-  const parts=layers.map(([uv,indices,alpha,frames])=>({uv:unpack(uv),indices,alpha:alpha/255,v:unpack(frames)}));
-  const data={duration,n,faces,parts,atlas};
-  atlas.decode().then(()=>jobs.get(id)?.(data),()=>jobs.get(id)?.(null));
+  let repaired=false;
+  const parts=layers.map(([encoded,indices,alpha,frames])=>{
+   const uv=unpack(encoded),v=unpack(frames);
+   if(uv.length%2||!uv.length||!Array.isArray(indices)||indices.length%3||
+      indices.some(i=>!Number.isInteger(i)||i<0||2*i>=uv.length)||
+      v.length!==uv.length&&v.length!==n*uv.length)throw Error('Invalid mesh');
+   if(typeof RigRotation!=='undefined'&&RigRotation.repair(id,encoded,uv))repaired=true;
+   return {uv,indices,alpha:alpha/255,v};
+  });
+  const data={duration,n,faces,parts,atlas,repaired};
+  atlas.decode().then(()=>done(data),()=>done(null));
  };
  function get(id){
   if(cache.has(id))return cache.get(id);
   const p=new Promise(resolve=>{
-   jobs.set(id,data=>{jobs.delete(id);resolve(data)});
+   // An old atlas may finish after a source switch reuses the same actor ID.
+   const done=data=>{
+    if(jobs.get(id)!==done)return;
+    jobs.delete(id);resolve(data);
+    if(cache.size>(low?2:4))for(const key of cache.keys()){
+     if(!jobs.has(key)){cache.delete(key);break}
+    }
+   };
+   jobs.set(id,done);
    resourceJSON('rig/'+id+'.json').then(([name,mesh,url])=>{
     if(name!==id||!/^data:image\/webp;base64,/.test(url))throw Error('Invalid rig');
-    window.receiveRig(name,mesh,url);
-   }).catch(()=>jobs.get(id)?.(null));
+    window.receiveRig(name,mesh,url,done);
+   }).catch(()=>done(null));
   });
   cache.set(id,p);
-  if(cache.size>(low?2:5))cache.delete(cache.keys().next().value);
+  // Never orphan an in-flight decode. A second request for the same ID
+  // must receive the same promise even if the cache fills in the meantime.
+  if(cache.size>(low?2:4))for(const key of cache.keys()){
+   if(!jobs.has(key)){cache.delete(key);break}
+  }
   return p;
  }
  function renderer(){
@@ -80,23 +101,24 @@ window.portraits=(()=>{
   raf=0;
   for(const o of active){
    if(!o.host.isConnected||o.host.closest('[hidden]')){o.dispose();continue}
-   if(now-o.last<(o.bright?32:64))continue;
+   if(o.frozen||!dueFrame(o,now,o.bright?30:15))continue;
    if(now>o.blink+145)o.blink=now+2600+Math.random()*3400;
    const f=now>=o.blink&&o.face!=='99'&&o.data.faces.blink?'blink':o.face;
    o.draw(f,now);o.last=now;
   }
-  if(active.size)raf=requestAnimationFrame(tick);
+  if([...active].some(o=>!o.frozen))raf=requestAnimationFrame(tick);
  }
- async function attach(host,id,face,bright){
-  if(!available||!stageAssets.faces[id].motion||active.size>=(low?1:3))return;
+ async function attach(host,id,face,bright,frozen=false){
+  if(!available||!stageAssets.faces[id]?.motion||active.size>=(low?1:3))return;
   const data=await get(id);
-  if(!data||!host.isConnected||host.dataset.live!=='1'||active.size>=(low?1:3)||host.rig)return;
-  const info=stageAssets.faces[id], [,,w,h]=info.box;
+  if(!data||frozen&&!data.repaired||!host.isConnected||host.dataset.live!==(frozen?'hold':'1')||active.size>=(low?1:3)||host.rig)return;
+  const info=stageAssets.faces[id];if(!info?.box||!data.faces[info.base])return;
+  const [,,w,h]=info.box;
   const gpu=pool.pop()||renderer();
   if(!gpu){available=false;return}
   const start=performance.now(),offset=Math.random()*data.duration;
-  const obj={host,data,last:0,blink:start+1300+Math.random()*2400,
-   draw(f,t){gpu.draw(data,data.faces[f]?f:info.base,t-start+offset,w,h)},
+  const obj={host,data,frozen,last:0,blink:start+1300+Math.random()*2400,
+   draw(f,t){gpu.draw(data,data.faces[f]?f:info.base,frozen?0:t-start+offset,w,h)},
    update(f,b){this.face=f;this.bright=b;this.draw(f,performance.now())},
    dispose(){if(!active.delete(this))return;host.rig=null;host.classList.remove('rigged');gpu.canvas.onwebglcontextlost=null;gpu.release()}
   };
@@ -105,9 +127,9 @@ window.portraits=(()=>{
    gpu.bind(data.atlas,w,h);
    obj.update(host.dataset.face||face,host.dataset.bright==='1');
    host.append(gpu.canvas);host.rig=obj;host.classList.add('rigged');active.add(obj);
-   if(!raf)raf=requestAnimationFrame(tick);
+   if(!frozen&&!raf)raf=requestAnimationFrame(tick);
   }catch{gpu.release();available=false}
  }
- function clear(){for(const o of active)o.dispose();cache.clear();cancelAnimationFrame(raf);raf=0}
+ function clear(){for(const o of active)o.dispose();for(const done of jobs.values())done(null);jobs.clear();cache.clear();cancelAnimationFrame(raf);raf=0}
  return {attach,clear};
 })();

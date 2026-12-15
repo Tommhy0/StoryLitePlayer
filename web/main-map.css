@@ -5,6 +5,20 @@
 #home.mapped{background-size:100% 100%}
 .mapped .art,.mapped h1,.mapped .library,.mapped.in-chapter #tabs{display:none}
 #mainMap{position:absolute;inset:var(--bar) 0 calc(var(--dock) + var(--safe));--depth:0 3px 4px #23375444}
+/* Simple episode lists keep their own scroll but display the map's chapter panel. */
+#home.list-chapter .art,#home.list-chapter h1,#home.list-chapter #storyColumn{display:none}
+#home.list-chapter #mainMap{pointer-events:none}
+#home.list-chapter #summary{pointer-events:auto;bottom:calc(var(--dock) + var(--safe) + 3.6vh)}
+#home.list-chapter .library{left:45.4%;right:2.6%;z-index:1}
+#home.list-chapter #list{padding-bottom:max(3vh,var(--chapter-tail,0px));overflow-anchor:none}
+#home.list-chapter #cIntro{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#home.list-chapter .chapter-controls[hidden]{display:none}
+@media(max-aspect-ratio:11/10),(max-width:720px) and (min-height:531px){
+ #home.list-chapter #mainMap{bottom:calc(var(--dock) + var(--safe))}
+ #home.list-chapter #summary{bottom:60%}
+ #home.list-chapter .library{top:calc(var(--bar) + (100% - var(--bar) - var(--dock) - var(--safe))*.42);left:2%;right:2%}
+ #home.list-chapter #cIntro{-webkit-line-clamp:2}
+}
 #atlas,#chapters{position:absolute;inset:0;container-type:size}
 .map-actions{position:absolute;top:4%;left:5%;right:5%;display:flex;justify-content:space-between;z-index:1;pointer-events:none}
 .map-actions button,.step,#chapterIndex button{position:relative;isolation:isolate;background:transparent}

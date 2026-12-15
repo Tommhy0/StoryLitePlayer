@@ -5,6 +5,7 @@ import {
   Skeleton, SkeletonBinary, SkeletonJson, TextureAtlas,
 } from "@esotericsoftware/spine-core";
 
+import {acquireRenderer} from "./gl-renderer.js";
 const decoder = new TextDecoder();
 function localPath(input) {
   const path = String(input || "").replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
@@ -23,9 +24,9 @@ function surface(width, height) {
   return ctx;
 }
 
-async function decodeImage(bytes) {
+async function decodeImage(bytes, raw) {
   const blob = new Blob([bytes]);
-  if (typeof createImageBitmap === "function") return createImageBitmap(blob);
+  if (typeof createImageBitmap === "function") return raw ? createImageBitmap(blob, {premultiplyAlpha:"none",colorSpaceConversion:"none"}) : createImageBitmap(blob);
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -66,12 +67,14 @@ class CanvasTexture extends FakeTexture {
   }
 }
 
-async function loadPage(page, bytes) {
-  const decoded = await decodeImage(bytes);
+async function loadPage(page, bytes, gpu, budget) {
+  const decoded = await decodeImage(bytes, !!gpu);
   try {
     const { width, height } = decoded;
     if (page.width && page.width !== width || page.height && page.height !== height)
       throw new Error("图集尺寸与贴图不一致 " + page.name);
+    budget.pixels += width * height;
+    if (budget.pixels > 32 * 1024 * 1024) throw new Error("模型图集超过单场景内存限制");
     page.width = width;
     page.height = height;
     for (const r of page.regions) {
@@ -86,7 +89,11 @@ async function loadPage(page, bytes) {
       r.u2 = (r.x + w) / width;
       r.v2 = (r.y + h) / height;
     }
-    page.setTexture(new CanvasTexture(page.pma ? straighten(decoded) : decoded));
+    if (gpu) {
+      gpu.upload(page, decoded);
+      // The texture object retains no duplicate CPU pixels after the upload.
+      page.setTexture(new CanvasTexture(null));
+    } else page.setTexture(new CanvasTexture(page.pma ? straighten(decoded) : decoded));
   } finally {
     if (page.texture?.getImage() !== decoded) decoded.close?.();
   }
@@ -312,7 +319,7 @@ function animationMetadata(data) {
   return { animationInfo, talkKeys, bones: data.bones.map(bone => bone.name) };
 }
 
-function instance(data, atlas) {
+function instance(data, atlas, gpu) {
   const skeleton = new Skeleton(data);
   skeleton.updateWorldTransform(Physics.reset);
   let bounds = skeleton.getBoundsRect();
@@ -344,6 +351,7 @@ function instance(data, atlas) {
   }
   return {
     bounds,
+    renderer: gpu ? "webgl" : "canvas2d",
     ...animationMetadata(data),
     animations: data.animations.map(a => a.name),
     onEvent: fn => subscribe("event", fn),
@@ -377,7 +385,8 @@ function instance(data, atlas) {
       offsetCallback?.(skeleton);
       if (disposed) return;
       skeleton.updateWorldTransform(Physics.update);
-      paint(ctx, skeleton, vertices, cache);
+      if (gpu) gpu.draw(ctx, skeleton, vertices);
+      else paint(ctx, skeleton, vertices, cache);
     },
     dispose() {
       if (disposed) return;
@@ -385,12 +394,13 @@ function instance(data, atlas) {
       state.clearListeners();
       state.clearTracks();
       cache.clear();
+      gpu?.dispose();
       atlas.dispose();
     },
   };
 }
 
-async function load(descriptor, read) {
+async function load(descriptor, read, options = {}) {
   const entry = localPath(descriptor.model.entry), path = localPath(descriptor.model.atlas);
   const binary = /\.skel$/i.test(entry);
   const bytes = await read(entry);
@@ -400,16 +410,21 @@ async function load(descriptor, read) {
   const prefix = path.slice(0, path.lastIndexOf("/") + 1);
   const atlas = new TextureAtlas(decoder.decode(await read(path)));
   if (!atlas.pages.length) throw new Error("Spine 图集为空");
+  const gpu=options.gpu ? acquireRenderer() : null, budget={pixels:0};
+  const canceled=()=>options.alive && !options.alive();
   try {
     for (const page of atlas.pages) {
+      if(canceled())throw new Error("已取消场景加载");
       const bytes = await read(prefix + localPath(page.name));
-      await loadPage(page, bytes);
+      if(canceled())throw new Error("已取消场景加载");
+      await loadPage(page, bytes, gpu, budget);
     }
     const loader = new AtlasAttachmentLoader(atlas);
     const parser = binary ? new SkeletonBinary(loader) : new SkeletonJson(loader);
-    return instance(parser.readSkeletonData(input), atlas);
+    return instance(parser.readSkeletonData(input), atlas, gpu);
   } catch (err) {
-    atlas.dispose();
+    gpu?.dispose();atlas.dispose();
+    if (gpu && !canceled()) return load(descriptor, read, {...options, gpu:false});
     throw err;
   }
 }

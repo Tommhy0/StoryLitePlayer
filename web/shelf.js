@@ -43,9 +43,7 @@ function home(id=cat){
  library.splice(0,library.length,...all.meta.catalog);
  for(const key of Object.keys(chapterArt))delete chapterArt[key];
  Object.assign(chapterArt,all.meta.art);
- const hero=media(all.meta.hero||'bg/bg_cs_arona2_01.jpg'),brand=media(all.meta.brand||'ui/title.png');
- $('home').classList.toggle('noArt',!hero||!brand);
- if(hero)$('hero').src=hero;else $('hero').removeAttribute('src');
+ const brand=media(all.meta.brand||'ui/title.png');
  if(brand)$('brand').src=brand;else $('brand').removeAttribute('src');
  browse(id).catch(e=>error(e.message));
 }

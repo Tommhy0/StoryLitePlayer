@@ -74,20 +74,41 @@ window.MemoryViewer=(()=>{
    if(waiting.length>=3)waiting.shift();
    waiting.push({key,words,speaker,paths});pump();
   }
+  function releaseStream(){
+   const el=s.stream;if(!el)return;
+   s.stream=null;el.pause();const url=el.getAttribute('src');
+   el.removeAttribute('src');el.load();s.streamNode?.disconnect();s.streamNode=null;
+   if(url)URL.revokeObjectURL(url);
+  }
   async function music(m){
    if(!m||!s.ac||!theatre.cfg.lobby||!theatre.cfg.lobbyVolume)return;
    try{
     const bytes=await s.read(m.path);if(s.dead)return;
+    const amount=clamp((m.volume??1)*theatre.cfg.lobbyVolume/100,0,1);
+    // Full tracks can stream from a local blob. Preserve AudioBuffer's exact
+    // loop points when the pack requests a subrange, or a codec needs fallback.
+    if(!m.loopStart&&!m.loopEnd&&s.ac.createMediaElementSource){
+     try{
+      const song=new Audio();s.stream=song;song.loop=true;song.preload='auto';
+      song.volume=amount;
+      song.src=URL.createObjectURL(new Blob([bytes]));
+      s.streamNode=s.ac.createMediaElementSource(song);s.streamNode.connect(s.master);
+      await song.play();
+      if(s.dead)return;
+      if(document.hidden||!pick.hidden)song.pause();
+      return;
+     }catch{releaseStream();if(s.dead)return}
+    }
     const data=await s.ac.decodeAudioData(bytes);if(s.dead)return;
     const p=s.ac.createBufferSource(),gain=s.ac.createGain();
     p.buffer=data;p.loop=true;
     p.loopStart=m.loopStart<data.duration?m.loopStart:0;p.loopEnd=Math.min(m.loopEnd||data.duration,data.duration);
-    gain.gain.value=clamp((m.volume??1)*theatre.cfg.lobbyVolume/100,0,1);
+    gain.gain.value=amount;
     p.connect(gain).connect(s.master);s.song=p;p.start();
    }catch{if(!s.dead)warn(s,'该场景音乐暂时无法播放')}
   }
   return {stop,enqueue,music,get queued(){return waiting.length},preload(list){if(!s.silent)for(const k of list)get(candidates(k)[0])},
-   dispose(){stop();buffers.clear();s.song?.stop();s.ac?.close().catch(()=>{})}};
+   dispose(){stop();buffers.clear();releaseStream();s.song?.stop();s.song?.disconnect();s.master?.disconnect();s.ac?.close().catch(()=>{})}};
  }
  function warn(s,text){msg.textContent=text;s.messageUntil=s.t+2.6}
  function dispose(){
@@ -154,7 +175,7 @@ window.MemoryViewer=(()=>{
   if(s!==scene||document.hidden||!s.live||!pick.hidden)return;
   try{
    const delta=now-s.last;
-   if(!s.last||delta>=(low?32:15)){
+   if(dueFrame(s,now,low?30:60)){
     draw(s,s.last?Math.min(.25,delta/1000):0);s.last=now;
    }
    s.frame=requestAnimationFrame(t=>render(s,t));
@@ -163,8 +184,8 @@ window.MemoryViewer=(()=>{
  function pause(){
   const s=scene;if(!s)return;
   s.controls?.release(true);s.pointer=null;cancelAnimationFrame(s.frame);s.last=0;
-  if(document.hidden||!pick.hidden)s.ac?.suspend().catch(()=>{});
-  else{s.ac?.resume().catch(()=>{});render(s,performance.now())}
+  if(document.hidden||!pick.hidden){s.stream?.pause();s.ac?.suspend().catch(()=>{})}
+  else{s.ac?.resume().catch(()=>{});s.stream?.play().catch(()=>{});render(s,performance.now())}
  }
  async function start(item){
   ++generation;dispose();pick.hidden=true;box.classList.remove('picking');
@@ -178,7 +199,7 @@ window.MemoryViewer=(()=>{
    }
    s.sound=audioSession(s);sound(s);
    const runtime=await loadRuntime();if(s.dead)return;
-   const rig=await runtime.load(d,s.read);
+   const rig=await runtime.load(d,s.read,{gpu:true,alive:()=>!s.dead});
    if(s.dead){rig.dispose();return}
    s.rig=rig;
    if(d.background){
@@ -323,8 +344,9 @@ window.MemoryViewer=(()=>{
  document.addEventListener('visibilitychange',pause);
  const readySources=StoryLiteMemorial.list();
  return Object.freeze({open,refreshList,loadRuntime,language:()=>language.value,status:()=>scene&&({
-  id:scene.d?.id,playing:scene.live,seconds:scene.t,muted:scene.silent,audio:scene.ac?.state,
-  loop:scene.song?.loop,duration:scene.song?.buffer.duration,lastKey:scene.lastKey,control:scene.controls?.status(),
+  id:scene.d?.id,renderer:scene.rig?.renderer,playing:scene.live,seconds:scene.t,muted:scene.silent,audio:scene.ac?.state,
+  loop:scene.stream?.loop??scene.song?.loop,duration:scene.stream?.duration??scene.song?.buffer.duration,
+  musicTime:scene.stream?.currentTime,lastKey:scene.lastKey,control:scene.controls?.status(),
   audibleKey:scene.audibleKey,voiceLang:scene.voiceLang,queued:scene.sound?.queued,
   animations:scene.rig?.animations.slice()
  })});

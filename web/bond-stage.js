@@ -173,7 +173,7 @@
   if(session!==s||!s.mark||document.hidden||theatre.settings.open)return;
   try{
    const ms=now-s.last,ticket=s.frame;
-   if(!s.last||ms>=(low?32:15)){
+   if(dueFrame(s,now,low?30:60)){
     const tick=s.last?Math.min(250,ms):0;
     s.elapsed+=tick;paint(s,tick/1000);s.last=now;
     if(s.waiting.length&&!voicesBusy(s))dispatch(s);
@@ -272,7 +272,7 @@
   }
   const runtime=await MemoryViewer.loadRuntime();
   if(session!==s)return;
-  const rig=await runtime.load(item.descriptor,item.read);
+  const rig=await runtime.load(item.descriptor,item.read,{gpu:true,alive:()=>session===s});
   if(session!==s){rig.dispose();return}
   s.rig=rig;
   const clips=s.clips=MemorialControl.clips(rig,item.cnPages||item.descriptor.cnPages);
@@ -387,7 +387,7 @@
   omit(row){return !!(session&&(session.failed?session.beats.get(row)?.virtual:session.omitted.has(row)))},
   timed(){return !!session?.clock||!!session?.pending},
   busy(){const s=session;return !!(s?.mark&&(s.pending||s.block||s.waiting.length||voicesBusy(s)))},
-  status(){const s=session;return s&&{model:s.data.key,clip:s.mark?.clip,active:!canvas.hidden,pending:!!s.pending,failed:s.failed,
+  status(){const s=session;return s&&{model:s.data.key,renderer:s.rig?.renderer,clip:s.mark?.clip,active:!canvas.hidden,pending:!!s.pending,failed:s.failed,
    action:s.current,elapsed:s.elapsed,voiceKey:s.voiceKey,queued:s.waiting.length,
    voicePlaying:[...s.voices].some(v=>v.audio&&!v.audio.paused&&!v.audio.ended)}}
  });

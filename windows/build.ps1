@@ -50,11 +50,12 @@ if (!$vs) { throw 'Install Visual Studio C++ build tools and the Windows SDK.' }
 $vcvars=if($Arch -eq 'x86'){'vcvarsamd64_x86.bat'}else{'vcvars64.bat'}
 $vc=Join-Path $vs "VC\Auxiliary\Build\$vcvars"
 $env:SL_SOURCE=Join-Path $PSScriptRoot 'Player.cpp'
+$env:SL_VERSION=Join-Path $PSScriptRoot 'version.rc'
 $env:SL_BIN=Join-Path $dir 'StoryLite.exe'
 $env:SL_VCVARS=$vc
 Push-Location $inc.FullName
 try {
- & cmd.exe /d /c 'call "%SL_VCVARS%" >nul && cl /nologo /O2 /utf-8 /MT /std:c++17 /EHsc /I. "%SL_SOURCE%" /Fe:"%SL_BIN%" /link /SUBSYSTEM:WINDOWS /LARGEADDRESSAWARE /OPT:REF /OPT:ICF WebView2LoaderStatic.lib user32.lib ole32.lib shell32.lib shlwapi.lib version.lib advapi32.lib'
+ & cmd.exe /d /c 'call "%SL_VCVARS%" >nul && rc /nologo /foVersion.res "%SL_VERSION%" && cl /nologo /O2 /utf-8 /MT /std:c++17 /EHsc /I. "%SL_SOURCE%" Version.res /Fe:"%SL_BIN%" /link /SUBSYSTEM:WINDOWS /LARGEADDRESSAWARE /OPT:REF /OPT:ICF WebView2LoaderStatic.lib user32.lib ole32.lib shell32.lib shlwapi.lib version.lib advapi32.lib'
  if($LASTEXITCODE){throw 'Build failed'}
 } finally {Pop-Location}
 $binary=[IO.File]::ReadAllBytes($env:SL_BIN)

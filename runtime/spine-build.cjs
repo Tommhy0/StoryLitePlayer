@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const esbuild = require("esbuild");
-const dependencies = path.resolve(__dirname, "node_modules");
+const dependencies = process.env.STORYLITE_SPINE_MODULES || path.resolve(__dirname, "node_modules");
 const core = path.join(dependencies, "@esotericsoftware/spine-core");
 const { version } = require(path.join(core, "package.json"));
 if (version !== "4.2.121") throw new Error("Expected spine-core 4.2.121");

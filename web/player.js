@@ -41,6 +41,25 @@ const memoryTab=button('',()=>MemoryViewer.open());
 memoryTab.id='openMemory';memoryTab.setAttribute('aria-haspopup','dialog');memoryTab.setAttribute('aria-controls','memory');
 memoryTab.innerHTML=icon('memory-icon')+'<span>记忆大厅</span>';$('tabs').append(memoryTab);
 const library=window.library;
+// Event covers use the same local resource as their tile. Main story
+// illustrations and chapter navigation are shared with main-map.js.
+function showCover(v=null){
+ const host=$('home'),hero=$('hero'),paths=[];
+ if(v?.art&&cat===2)paths.push('ui/'+v.art+'.webp');
+ const fallback=currentPack?.meta?.hero||'bg/bg_cs_arona2_01.jpg';
+ const choices=[...new Set(paths.filter(p=>p!==fallback)),fallback];
+ function next(){
+  let key='',url='';
+  while(choices.length&&!url){key=choices.shift();url=media(key)}
+  const detail=!!url&&key!==fallback;
+  host.classList.toggle('has-cover',detail);
+  host.classList.toggle('noArt',!url||(!detail&&!$('brand').hasAttribute('src')));
+  hero.onerror=url?next:null;
+  if(url){if(hero.getAttribute('src')!==url)hero.src=url;hero.dataset.asset=key}
+  else{hero.removeAttribute('src');delete hero.dataset.asset}
+ }
+ next();
+}
 async function browse(id,restore=false){
  const turn=++token,previous=cat;cat=id;vol=null;selection=null;
  change('home');
@@ -51,7 +70,7 @@ async function browse(id,restore=false){
  });
  $('category').textContent=tabs[id].textContent;
  $('homeBack').hidden=true;$('home').dataset.category=id;
- $('home').classList.remove('detail');
+ $('home').classList.remove('detail');showCover();
  mainMap.sync(id);
  sub.hidden=true;list.replaceChildren();sub.replaceChildren();
  if(!restore){filter='';scroll=0}
@@ -96,8 +115,8 @@ function renderVolumes(){
  list.replaceChildren(f);if(!list.childElementCount)list.append(node('p','','没有找到这位学生'));
  list.scrollTop=0;
 }
-function detail(v){
- vol=v;$('home').classList.add('detail');sub.hidden=false;
+function detail(v,index=0){
+ vol=v;$('home').classList.add('detail');if(cat===2)showCover(v);sub.hidden=false;
  $('homeBack').hidden=false;
  sub.replaceChildren(node('span','',v.name),castPreview.trigger(v.name,v.items));
  const f=document.createDocumentFragment();let chapter='';
@@ -113,6 +132,7 @@ function detail(v){
   b.insertAdjacentHTML('beforeend','<span class="go">'+icon('play')+'</span>');f.append(castPreview.row(b,tag+' · '+title,[ep]));
  }
  list.replaceChildren(f);list.scrollTop=0;
+ if(cat===0&&v.items.length)mainMap.listChapter(v,index);
 }
 const options=$('options');
 let lines=[],pos=0,auto=false,timer,chatTimer,advanceChat=null,chatData=null,chatNext=0,inEvent=false;

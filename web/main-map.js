@@ -9,6 +9,7 @@ function createMainMap(){
  const vertical=matchMedia('(max-aspect-ratio:11/10), (max-width:720px) and (min-height:531px)');
  const read=(k,def)=>{try{return JSON.parse(localStorage.getItem('sl.main.'+k))??def}catch{return def}};
  const save=(k,v)=>{try{localStorage.setItem('sl.main.'+k,JSON.stringify(v))}catch{}};
+ let listLayout=false,heads=[],renderFrame=0;
  let enabled=read('map',false)===true,part=0,current=null,page=0,sections=[],last=null;
  const seen=read('read',[]),done=new Set(Array.isArray(seen)?seen:[]);
  const positions=[0,0],pages=new Map();
@@ -16,6 +17,9 @@ function createMainMap(){
  const half=v=>Number(v.key.startsWith('II'));
  const label=v=>v.key.endsWith('序章')||v.key==='0'?'序章':v.key==='Final'?'最终篇':v.key.toUpperCase().endsWith('EX')?'EX':'Vol.'+v.key.split(' · ').pop();
  function sync(id){
+  cancelAnimationFrame(renderFrame);renderFrame=0;heads=[];listLayout=false;
+  host.classList.remove('list-chapter');
+  list.style.removeProperty('--chapter-tail');
   mode.hidden=id!==0||!library[0]?.length||hasExtraMain();
   mode.lastElementChild.textContent=enabled?'简约列表':'主线地图';
   mode.title='切换到'+mode.lastElementChild.textContent;
@@ -28,7 +32,7 @@ function createMainMap(){
   if(!on){last=null;track.replaceChildren();rows.replaceChildren();$('chapterArt').replaceChildren()}
  }
  mode.onclick=()=>{
-  const v=vol,ep=current&&sections[page].items[0];
+  const v=vol,selected=page;
   enabled=!enabled;save('map',enabled);
   if(v)part=half(v);
   browse(0);
@@ -38,16 +42,19 @@ function createMainMap(){
    last?.scrollIntoView({block:'nearest',inline:'nearest'});
    update();select(v);
   }
-  else{
-   detail(v);
-   if(ep)list.querySelector('[data-id="'+ep[0]+'"]')?.scrollIntoView({block:'center'});
-  }
+  else detail(v,selected);
  };
- const picture=(name,fallback)=>{
-  const im=image('bg/bg_'+name+'.jpg');
-  im.draggable=false;
-  im.onerror=()=>{im.onerror=null;im.src=media('ui/'+fallback+'.jpg')};
-  return im;
+ const picture=(name,fallback,other='')=>{
+  const im=node('img');im.draggable=false;im.alt='';im.decoding='async';
+  const paths=[...new Set([name&&'bg/bg_'+name+'.jpg',other&&'bg/bg_'+other+'.jpg',
+    fallback&&'bg/'+fallback+'.jpg',fallback&&'ui/'+fallback+'.jpg'].filter(Boolean))];
+  function next(){
+   let key='',src='';
+   while(paths.length&&!src){key=paths.shift();src=media(key)}
+   if(!src){im.onerror=null;im.removeAttribute('src');im.hidden=true;return}
+   im.onerror=next;im.dataset.asset=key;im.src=src;
+  }
+  next();return im;
  };
  function update(){
   if(!track.clientWidth)return;
@@ -116,7 +123,44 @@ function createMainMap(){
   position();
   last?.focus({preventScroll:true});
  }
- function select(v){
+ function listTop(i){
+  if(!heads[i]||!heads[0])return 0;
+  return heads[i].offsetTop-heads[0].offsetTop;
+ }
+ function alignList(i){
+  if(!listLayout||!heads.length||!list.clientHeight)return;
+  const last=heads.length-1;
+  const span=list.lastElementChild.offsetTop+list.lastElementChild.offsetHeight-heads[last].offsetTop;
+  list.style.setProperty('--chapter-tail',Math.max(0,list.clientHeight-span)+'px');
+  list.scrollTop=listTop(i);
+ }
+ function followList(){
+  renderFrame=0;
+  if(!listLayout||!list.clientHeight||!heads.length)return;
+  let index=0;
+  for(let i=1;i<heads.length;i++){
+   if(listTop(i)>list.scrollTop+Math.min(62,list.clientHeight*.2))break;
+   index=i;
+  }
+  if(index!==page)display(index,false);
+ }
+ list.addEventListener('scroll',()=>{
+  if(listLayout&&!renderFrame)renderFrame=requestAnimationFrame(followList);
+ },{passive:true});
+ let listWidth=0,listHeight=0;
+ new ResizeObserver(()=>{
+  if(!listLayout||!list.clientHeight)return;
+  if(listWidth!==list.clientWidth||listHeight!==list.clientHeight)alignList(page);
+  listWidth=list.clientWidth;listHeight=list.clientHeight;
+ }).observe(list);
+ function listChapter(v,index=0){
+  listLayout=true;host.classList.add('list-chapter');
+  $('mainMap').hidden=false;
+  heads=[...list.querySelectorAll('.chapter')];
+  if(!heads.length&&list.firstElementChild)heads=[list.firstElementChild];
+  select(v,index);
+ }
+ function select(v,index){
   current=vol=v;
   sections=[];
   for(const ep of v.items){
@@ -125,14 +169,15 @@ function createMainMap(){
   }
   $('atlas').hidden=true;$('chapters').hidden=false;$('homeBack').hidden=false;
   host.classList.add('in-chapter');$('category').textContent='主线剧情';
-  display(pages.get(v.key)||0);
-  $('homeBack').focus({preventScroll:true});
+  display(index??pages.get(v.key)??0);
+  if(!listLayout)$('homeBack').focus({preventScroll:true});
  }
- function display(index){
+ function display(index,jump=true){
   if(!sections[index])return;
-  ++token;page=index;pages.set(current.key,page);
+  if(!listLayout)++token;
+  page=index;pages.set(current.key,page);
   const {name,items}=sections[page],data=art[current.key]?.[page+1];
-  $('chapterArt').replaceChildren(picture(data?.[0]||current.art.slice(3),current.art));
+  $('chapterArt').replaceChildren(picture(data?.[0],current.art,art[current.key]?.[0]));
   $('vLabel').textContent=label(current)+'  '+current.name;
   $('cTitle').textContent=name||current.name;
   $('cIntro').textContent=data?.[1]||'';
@@ -143,6 +188,7 @@ function createMainMap(){
    b.setAttribute('aria-label',s.name);if(i===page)b.setAttribute('aria-current','page');
    return b;
   }));
+  if(listLayout){if(jump)alignList(page);return}
   rows.replaceChildren(...items.map(ep=>{
    const [id,tag,title]=ep,b=button('',()=>play(ep,b),'entry');
    b.dataset.id=id;
@@ -176,5 +222,5 @@ function createMainMap(){
   if(!ep||done.has(ep[0]))return;
   done.add(ep[0]);save('read',[...done]);
  }
- return {active,sync,open,back,restore,complete};
+ return {active,sync,open,back,restore,complete,listChapter};
 }
