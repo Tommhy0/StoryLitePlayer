@@ -28,6 +28,7 @@ async function exportAA(p){
 }
 function hasExtraMain(){return [...packs.values()].some(p=>p.meta.episodes&&p.meta.kind==='official')}
 function home(id=cat){
+ castPreview.invalidate();
  token++;stop();customStory=false;selection=null;notice.hidden=true;
  lines=[];steps=[];storyResult=chatResult=chatData=null;
  const parts=[...packs.values()].filter(p=>p.meta.section!==undefined);
@@ -45,8 +46,8 @@ function home(id=cat){
 }
 function chapters(pack){
  selection=pack;$('homeBack').hidden=false;$('home').classList.add('detail');
- sub.hidden=false;sub.replaceChildren(node('span','',pack.meta.title));list.replaceChildren();
- pack.meta.episodes.forEach((ep,i)=>list.append(button((i+1)+'　'+ep.title,()=>startEpisode(pack,i),'tile episode')));
+ sub.hidden=false;sub.replaceChildren(node('span','',pack.meta.title),castPreview.trigger(pack.meta.title,pack.meta.episodes.map((_,i)=>i),pack));list.replaceChildren();
+ pack.meta.episodes.forEach((ep,i)=>list.append(castPreview.story(button((i+1)+'　'+ep.title,()=>startEpisode(pack,i),'tile episode multi-episode'),pack,i)));
  list.scrollTop=0;
 }
 function showShelf(){
@@ -186,7 +187,7 @@ $('toShelf').onclick=()=>{report('');showShelf()};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',async e=>{
  e.preventDefault();
- if(!['home','shelf'].includes(view)||theatre.settings.open||importing)return;
+ if(!['home','shelf'].includes(view)||theatre.settings.open||castPreview.dialog.open||importing)return;
  if(view!=='shelf')showShelf();
  const entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);
  try{

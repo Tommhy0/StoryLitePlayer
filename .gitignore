@@ -32,6 +32,7 @@
 !/windows/fx/vendor/ba-click-fx/THIRD_PARTY_NOTICES.md
 !/tests/
 !/tests/formats.test.js
+!/tests/cast.test.js
 !/skills/
 !/skills/storylite-package/
 !/skills/storylite-package/SKILL.md

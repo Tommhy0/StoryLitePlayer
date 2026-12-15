@@ -85,5 +85,6 @@ window.addEventListener('blur',cancel);
 window.addEventListener('pagehide',release);
 document.addEventListener('visibilitychange',sync);
 motion.addEventListener('change',sync);
-new MutationObserver(()=>{if(fx)raise()}).observe(document.getElementById('settings'),{attributes:true,attributeFilter:['open']});
+const modals=new MutationObserver(()=>{if(fx)raise()});
+for(const dialog of document.querySelectorAll('dialog'))modals.observe(dialog,{attributes:true,attributeFilter:['open']});
 sync();

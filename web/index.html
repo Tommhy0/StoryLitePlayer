@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="main-map.css">
 <link rel="stylesheet" href="shelf.css">
 <link rel="stylesheet" href="performance.css">
+<link rel="stylesheet" href="cast.css">
 <script defer src="compiled.js"></script>
 <script defer src="resources.js"></script>
 <script defer src="formats.js"></script>
@@ -20,6 +21,9 @@
 <script defer src="rig.js"></script>
 <script defer src="performance.js"></script>
 <script defer src="stage.js"></script>
+<script defer src="cast-roster.js"></script>
+<script defer src="cast.js"></script>
+<script defer src="cast-ui.js"></script>
 <script defer src="main-map.js"></script>
 <script defer src="player.js"></script>
 <script defer src="talk.js"></script>
@@ -28,6 +32,7 @@
 </head>
 <body class="ba-theme">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.3 3.3 0 0 1 0 6.5m2 3a5 5 0 0 1 4 5"/></symbol>
  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
  <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#b7f6ff"/><stop offset="1" stop-color="#42c7fa"/></linearGradient>
  <symbol id="book" viewBox="0 0 64 64" stroke-width="3">
@@ -123,6 +128,12 @@
  </div>
  <div id="progress"></div>
 </section>
+<dialog id="castDialog" aria-labelledby="castTitle" aria-describedby="castScope">
+ <header><b id="castTitle">出场角色</b><button aria-label="关闭预览" autofocus><svg><use href="#close"/></svg></button></header>
+ <div class="cast-toolbar"><strong id="castScope"></strong><label>显示 NPC<input type="checkbox" id="castNPC"></label></div>
+ <div id="castBody" tabindex="0"></div>
+ <footer><span id="castStatus" role="status"></span><span>包含所有选项分支</span></footer>
+</dialog>
 <dialog id="settings" class="ba-dialog" aria-labelledby="settings-title">
  <header><b id="settings-title">播放设置</b><button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></header>
  <div class="ba-options">

@@ -93,6 +93,8 @@ function createMainMap(){
   const pre=$('prelude'),swap=$('part');
   pre.hidden=!intro;swap.hidden=!library[0].some(v=>half(v)!==part);
   pre.innerHTML=icon('book');pre.append(intro?.name||'序章');
+  pre.parentElement.querySelector('.cast-trigger')?.remove();
+  if(intro)pre.after(castPreview.trigger(intro.name,intro.items));
   pre.onclick=()=>{last=pre;if(part)select(intro);else{vol=intro;play(vol.items[0],pre)}};
   swap.textContent=part?'前往第一部':'前往第二部';swap.insertAdjacentHTML('beforeend',icon('arrow'));
   swap.onclick=()=>{part=1-part;open()};
@@ -146,18 +148,20 @@ function createMainMap(){
    b.dataset.id=id;
    const inner=node('span','entry-inner');
    inner.append(node('small','',tag.replace(/^第(.+)话$/,'$1')),node('i','page-icon'),node('b','',title===tag?name:title),node('span','enter','进入'));
-   b.append(inner);return b;
+   b.append(inner);return castPreview.row(b,tag+' · '+title,[ep]);
   }));
   progress();rows.scrollTop=0;
  }
  function progress(){
   let count=0;
-  for(const b of rows.children){
+  for(const b of rows.querySelectorAll('.entry')){
    const read=done.has(+b.dataset.id);if(read)count++;
    b.classList.toggle('finished',read);
    b.querySelector('.enter').textContent=read?'回看':'进入';
   }
   $('reading').replaceChildren(node('span','',count===rows.children.length?'本章已读完':'已读 '+count+' / '+rows.children.length+' 话'));
+  const section=sections[page];
+  $('reading').append(castPreview.trigger(section.name||current.name,section.items));
  }
  prev.onclick=()=>display(page-1);next.onclick=()=>display(page+1);
  function restore(ep){

@@ -28,12 +28,12 @@ window.talk=(()=>{
   sync('home');
   for(const b of names.children)if(b.dataset.key)b.setAttribute('aria-pressed',String(v.key===b.dataset.key));
   const profile=$('mtCard');
-  profile.replaceChildren(avatar(v),node('b','',v.name),node('span','',v.group));
+  profile.replaceChildren(avatar(v),node('b','',v.name),node('span','',v.group),castPreview.trigger(v.name,v.items,currentPack,v.short));
   const f=document.createDocumentFragment();
   for(const ep of v.items){
    const b=button('',()=>play(ep,b),'episode');
    b.dataset.id=ep[0];b.append(node('small','',ep[1]),node('span','',ep[2]));
-   b.insertAdjacentHTML('beforeend',icon('message'));f.append(b);
+   b.insertAdjacentHTML('beforeend',icon('message'));f.append(castPreview.row(b,ep[1]+' · '+ep[2],[ep],currentPack,v.short));
   }
   episodes.replaceChildren(f);$('mtProfile').scrollTop=0;
  }

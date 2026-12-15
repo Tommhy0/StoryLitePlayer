@@ -1,5 +1,20 @@
 # SLStory 2 · 离线剧情格式
 
+## 角色预览
+
+角色预览直接读取现有分卷、普通章节或 AA 工程。它会遍历可达的选项分支和出场站位，不搜索对白正文。整章合并同一角色，每话最多计一次。未识别的二创角色保留在「其他角色」中。
+
+可在外置 `resources.json` 的 `characters` 中为每个角色添加可选的 `castType`。取值为 `student`（学生）、`satellite`（卫星角色）、`npc` 或 `other`（其他角色）。普通剧本也可以在 `actors` 的角色条目中标注此字段。显式标注优先于内置分类。开启「显示 NPC」才能看到归类为 `npc` 的角色。
+
+```json
+{
+  "characters": {
+    "visitor": {"name": "访客", "castType": "npc"},
+    "newcomer": {"name": "新同学", "castType": "satellite"}
+  }
+}
+```
+
 ## 目录与加载
 
 ```text
