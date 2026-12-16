@@ -236,7 +236,11 @@ window.MemoryViewer=(()=>{
  function makeRows(){
   const normalize=s=>s.normalize('NFKC').replace(/[\s_()（）·-]/g,'').toLowerCase();
   const term=normalize(search.value),frag=document.createDocumentFragment();
-  const items=term?all.filter(i=>normalize([i.title,i.stem,i.descriptor.speaker,i.id,MemorialCatalog[i.stem.toLowerCase()]?.fullName].join(' ')).includes(term)):all;
+  const items=term?all.filter(i=>{
+   const key=i.stem.toLowerCase(),full=i.fullName||i.descriptor.fullName||MemorialCatalog[key]?.fullName;
+   const outfit=i.title.match(/(?:（[^（）]*）|\([^()]*\))$/)?.[0]||'';
+   return [i.title,i.stem,i.descriptor.speaker,i.id,full&&full+outfit].some(s=>typeof s==='string'&&normalize(s).includes(term));
+  }):all;
   $('memCount').textContent=items.length+' 个场景';
   $('memHint').hidden=!items.length;
   for(const item of items){

@@ -1,4 +1,5 @@
 #include "memorial.h"
+#include "memorial_names.h"
 #include "draw.h"
 #include "io.h"
 #include "audio.h"
@@ -79,43 +80,116 @@ string field(const Json& obj,const char* name){
     auto it=obj.find(name);
     return it!=obj.end()&&it->is_string()?it->get<string>():string{};
 }
-// Only the flat, scalar voice table is read. Never resolve YAML tags,
-// anchors, arbitrary files or references embedded in a subtitle.
-void captions(const string& path,Map<Line>& lines){
+string labelText(const string& s){
+    auto v=trim(s);
+    if(v.size()>600||std::any_of(v.begin(),v.end(),[](unsigned char c){return c<32;}))return {};
+    return v;
+}
+string speakerOf(const string& title){
+    auto end=ends(title,"）")?title.rfind("（"):ends(title,")")?title.rfind('('):string::npos;
+    return end&&end!=string::npos?trim(title.substr(0,end)):title;
+}
+// Conflicting metadata is not a reliable name. Never pair rows by file order.
+void addUnique(Map<string>& names,const string& key,const string& value){
+    if(key.empty()||value.empty())return;
+    auto result=names.emplace(key,value);
+    if(!result.second&&result.first->second!=value)result.first->second.clear();
+}
+void viewerNames(const string& path,Map<string>& names){
+    auto data=Json::parse(text(path),nullptr,false);
+    if(!data.is_object()||!data.contains("characters")||!data["characters"].is_array())return;
+    for(const auto& row:data["characters"]){
+        auto key=lower(trim(field(row,"id")));
+        addUnique(names,key,labelText(field(row,"name")));
+    }
+}
+// Only single-line scalars are allowed. Never resolve YAML tags, anchors or includes.
+string scalar(string v){
+    if(v.empty()||v.size()>4096)return {};
+    if(v[0]=='"'||v[0]=='\''){
+        auto end=v.rfind(v[0]);
+        if(!end)return {};
+        auto tail=trim(v.substr(end+1));
+        if(!tail.empty()&&tail[0]!='#')return {};
+        if(v[0]=='"'){
+            auto value=Json::parse(v.substr(0,end+1),nullptr,false);
+            return value.is_string()?value.get<string>():string{};
+        }
+        v=v.substr(1,end-1);
+        for(size_t i=0;(i=v.find("''",i))!=string::npos;i++)v.erase(i,1);
+        return v;
+    }
+    if(string("!&*|>{[#%@").find(v[0])!=string::npos)return {};
+    return trim(v.substr(0,v.find(" #")));
+}
+void captions(const string& path,Map<Line>& lines,Map<string>& names){
     std::istringstream input(text(path,32<<20));
-    string raw;
-    int parent=-1,child=-1;
+    string raw,section;
+    int parent=-1,child=-1,listIndent=-1;
+    const string prefix="memoriallobbies[";
+    Map<string> owners;
+    vector<string> titles;
+    bool inList=false;
     while(std::getline(input,raw)){
         string s=trim(raw);
         if(s.empty()||s.front()=='#') continue;
         int indent=int(raw.find_first_not_of(" \t\r"));
         auto colon=s.find(':');
-        if(colon==string::npos) continue;
         string key=lower(trim(s.substr(0,colon)));
-        if(key=="voice"){ parent=indent; child=-1; continue; }
         if(indent<=parent) parent=-1;
+        if(!indent){
+            inList=key=="memoriallobbies";section.clear();
+            if(key.rfind(prefix,0)==0&&ends(key,"]"))section=key.substr(prefix.size(),key.size()-prefix.size()-1);
+        }
+        if(inList&&indent>0&&s[0]=='-'){
+            if(listIndent<0)listIndent=indent;
+            if(indent==listIndent&&titles.size()<4096)
+                titles.push_back(key=="- name"&&colon!=string::npos?labelText(scalar(trim(s.substr(colon+1)))):"");
+            continue;
+        }
+        if(colon==string::npos)continue;
+        if(key=="voice"){ parent=indent; child=-1; continue; }
         if(parent<0) continue;
         if(child<0) child=indent;
-        if(indent!=child || key.size()>150 || key.find("_memoriallobby_")==string::npos) continue;
-        string v=trim(s.substr(colon+1));
-        if(v.empty()||v.size()>4096) continue;
-        if(v[0]=='"'){
-            auto end=v.rfind('"');
-            if(!end) continue;
-            auto value=Json::parse(v.substr(0,end+1),nullptr,false);
-            if(!value.is_string()) continue;
-            v=value.get<string>();
-        } else if(v[0]=='\''){
-            auto end=v.rfind('\'');
-            if(!end) continue;
-            v=v.substr(1,end-1);
-            for(size_t i=0;(i=v.find("''",i))!=string::npos;i++) v.erase(i,1);
-        } else {
-            if(string("!&*|>{[#%@").find(v[0])!=string::npos) continue;
-            v=trim(v.substr(0,v.find(" #")));
-        }
+        auto marker=key.find("_memoriallobby_");
+        if(indent!=child||key.size()>150||marker==string::npos||!marker)continue;
+        string v=scalar(trim(s.substr(colon+1)));
+        if(!section.empty())addUnique(owners,section,key.substr(0,marker)+"_home");
         if(!v.empty()) lines[key].caption=std::move(v);
     }
+    // Fish identifies the speaker via memorialLobbies[n].voice event prefixes.
+    for(size_t i=0;i<titles.size();++i){
+        auto it=owners.find(std::to_string(i));
+        if(it!=owners.end())addUnique(names,it->second,titles[i]);
+    }
+}
+void sceneName(MemItem& item,const Json& row,const Map<string>& localized,const Map<string>& viewer){
+    auto label=memorialLabel(item.key);
+    auto value=[&](const char* key){
+        auto s=labelText(field(row,key));
+        return lower(s)==item.key?string{}:s;
+    };
+    item.title=value("title");
+    item.speaker=value("speaker");
+    item.fullName=value("fullName");
+    // An older index confused the cycling outfit with a different character.
+    if(item.key=="shiroko_ridingsuit_home"&&item.title=="白子＊恐怖（骑行）"){
+        item.title.clear();
+        if(item.speaker=="白子＊恐怖")item.speaker.clear();
+    }
+    if(label){
+        if(item.title.empty())item.title=label->title;
+        if(item.speaker.empty()&&item.title==label->title)item.speaker=label->speaker;
+        if(item.fullName.empty())item.fullName=label->fullName;
+    }
+    if(item.title.empty())item.title=item.speaker.empty()?item.fullName:item.speaker;
+    for(auto names:{&localized,&viewer}){
+        if(!item.title.empty())break;
+        auto it=names->find(item.key);
+        if(it!=names->end())item.title=it->second;
+    }
+    if(item.title.empty())item.title=item.stem;
+    if(item.speaker.empty())item.speaker=speakerOf(item.title);
 }
 struct Library {
     vector<MemItem> items;
@@ -141,6 +215,7 @@ struct Library {
            (!ends(lower(src.atlas),".atlas")&&!ends(lower(src.atlas),".atlas.txt")))return false;
         MemItem item{lower(id),field(desc,"title"),field(desc,"speaker"),resolve(field(desc["music"],"path"))};
         item.stem=stem(leaf(src.skel));
+        item.fullName=labelText(field(desc,"fullName"));
         if(item.title.empty())item.title=id;
         if(item.speaker.empty())item.speaker=item.title;
         src.idle=lower(field(desc["animations"],"idle"));
@@ -171,22 +246,19 @@ struct Library {
         std::map<string,string> models;
         std::unordered_map<int,string> music;
         Map<vector<std::pair<int,string>>> themes;
-        Json catalog,focus;
+        Map<string> localized,viewer;
+        vector<string> indexes;
         auto paths=sl::files();
         std::unordered_set<string> folders;
         for(const auto& path:paths){
             string low=lower(path);
             if(low.find("_excluded_multi/")!=string::npos) continue;
             string name=leaf(low);
-            if(name=="memorial.json"&&(low.compare(0,9,"memorial/")==0||low.find("/memorial/")!=string::npos)){
-                // A whole Library may already contain a Memorial directory.
+            if(name=="memorial.json"){
                 if(packaged(path,paths)) folders.insert(lower(dir(sources.back().atlas)));
-            }else if(name=="memorial-index.json"){
-                auto data=Json::parse(text(path),nullptr,false);
-                if(!data.is_object()||!data.contains("version")||data["version"]!=1) continue;
-                if(data["catalog"].is_object()) catalog=std::move(data["catalog"]);
-                if(data["focus"].is_object()) focus=std::move(data["focus"]);
-            }else if(name=="zh-cn.yaml"||name=="zh-cn.yml") captions(path,lines);
+            }else if(name=="memorial-index.json")indexes.push_back(path);
+            else if(name=="characters.json")viewerNames(path,viewer);
+            else if(name=="zh-cn.yaml"||name=="zh-cn.yml")captions(path,lines,localized);
             else if(ends(low,".skel")){
                 string k=stem(name);
                 if((ends(k,"_home")||ends(k,"_home_teen")||(!k.compare(0,5,"lobby")&&ends(k,"_multi")))&&
@@ -205,6 +277,19 @@ struct Library {
                 else if(ends("/"+folder,"/music/")&&number(k)>0) music[number(k)]=path;
             }
         }
+        // An explicitly selected index at the mount root overrides a bundled
+        // one, independently of the order in which model folders were added.
+        std::stable_partition(indexes.begin(),indexes.end(),[](const string& p){return p.find('/')!=string::npos;});
+        Map<Json> catalog;
+        Map<float> focus;
+        for(const auto& path:indexes){
+            auto data=Json::parse(text(path),nullptr,false);
+            if(!data.is_object()||!data.contains("version")||data["version"]!=1)continue;
+            if(data["catalog"].is_object())for(auto& entry:data["catalog"].items())
+                if(entry.value().is_object())catalog[lower(entry.key())]=std::move(entry.value());
+            if(data["focus"].is_object())for(auto& entry:data["focus"].items())
+                if(entry.value().is_number())focus[lower(entry.key())]=std::clamp(entry.value().get<float>(),0.f,3012.f);
+        }
         Map<unsigned> languages;
         for(auto& r:lines){
             auto end=r.first.find("_memoriallobby_");if(end==string::npos)continue;
@@ -218,21 +303,16 @@ struct Library {
             const string key=leaf(low),folder=dir(low);
             if(folders.count(folder)&&std::any_of(sources.begin(),sources.end(),[&](const Source& s){return s.skel==model.second;}))continue;
             Source src{model.second,a->second};
-            MemItem item{key,stem(leaf(model.second)),{},{}};
-            item.stem=item.title;
+            MemItem item{key};
+            item.stem=stem(leaf(model.second));
+            const auto& c=catalog[key];
+            sceneName(item,c,localized,viewer);
             auto base=key.substr(0,key.find("_home"));
             if(base.rfind("lobby",0)==0&&ends(base,"_multi"))base=base.substr(5,base.size()-11);
             item.voices=languages[base];
-            if(focus.contains(key)&&focus[key].is_number()) src.focus=std::clamp(focus[key].get<float>(),0.f,3012.f);
-            if(catalog.contains(key)){
-                const auto& c=catalog[key];
-                item.fullName=field(c,"fullName");
-                if(c.contains("title")&&c["title"].is_string()) item.title=c["title"].get<string>();
-                if(c.contains("speaker")&&c["speaker"].is_string()) item.speaker=c["speaker"].get<string>();
-                if(c.contains("bgm")&&c["bgm"].is_number_integer()) item.bgm=c["bgm"].get<int>();
-                if(c.contains("offset")&&c["offset"].is_number()) src.focus=3012.f*std::clamp(c["offset"].get<float>(),0.f,1.f);
-            }
-            if(item.speaker.empty()) item.speaker=item.title;
+            if(focus.count(key))src.focus=focus[key];
+            if(c.contains("bgm")&&c["bgm"].is_number_integer())item.bgm=c["bgm"].get<int>();
+            if(c.contains("offset")&&c["offset"].is_number())src.focus=3012.f*std::clamp(c["offset"].get<float>(),0.f,1.f);
             auto it=music.find(item.bgm);
             if(it!=music.end()) item.music=it->second;
             auto t=themes.find(folder);

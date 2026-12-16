@@ -2,6 +2,7 @@
 // A session owns references to the files the user selected. Only small text
 // indexes are read while scanning. Each scene has its own dependency list.
 (function(){
+ const labels=typeof module!=='undefined'&&module.exports?require('./memorial-names.js'):window.MemorialNames;
  const dir=path=>path.slice(0,path.lastIndexOf('/')+1);
  const name=path=>path.slice(path.lastIndexOf('/')+1);
  const compare=(a,b)=>a.key<b.key?-1:a.key>b.key?1:0;
@@ -41,7 +42,7 @@
    while(p&&!set.has(p))p=dir(p.slice(0,-1));
    return set.has(p);
   }
-  const models=new Set(),folders=new Set(),tracks=[];
+  const models=new Set(),folders=new Set(),tracks=[],metadata=[];
   for(const row of rows){
    const {key,file}=row;
    if(roots.size&&below(key,roots)){pack.push(file);continue}
@@ -49,11 +50,13 @@
     models.add(key.slice(0,-5));folders.add(dir(key));items.push(file);handled=true;
    }else if(/^zh-cn\.ya?ml$/.test(name(key))||/(?:_memoriallobby_[a-z0-9_-]+|\/talk[_0-9][a-z0-9_-]*)\.(?:ogg|mp3)$/.test(key)){
     items.push(file);handled=true;
-   }else if(/^theme_\d+\.(?:ogg|mp3)$/.test(name(key))||/(?:^|\/)music\/\d+\.ogg$/.test(key))tracks.push(file);
+   }else if(name(key)==='characters.json'&&file.size<=2*1024*1024)metadata.push(file);
+   else if(/^theme_\d+\.(?:ogg|mp3)$/.test(name(key))||/(?:^|\/)music\/\d+\.ogg$/.test(key))tracks.push(file);
    else if(/\.(?:atlas(?:\.txt)?|png|webp|jpe?g)$/.test(key))images.push(row);
   }
-  if(only&&tracks.length)handled=true;
+  if(only&&(tracks.length||metadata.length))handled=true;
   if(handled){
+   for(const file of metadata)items.push(file);
    for(const file of tracks)items.push(file);
    for(const {file,key} of images){
     if(/\.atlas(?:\.txt)?$/.test(key)?models.has(key.replace(/\.atlas(?:\.txt)?$/,'')):below(key,folders))items.push(file);
@@ -70,7 +73,7 @@
    if(excluded(path))continue;
    const key=path.toLowerCase();
    if(name(key)==='memorial.json'){manifests.add(dir(key));continue}
-   if(!/\.(skel|atlas(?:\.txt)?|png|webp|jpe?g|mp3|ogg|ya?ml)$/.test(key))continue;
+   if(name(key)!=='characters.json'&&!/\.(skel|atlas(?:\.txt)?|png|webp|jpe?g|mp3|ogg|ya?ml)$/.test(key))continue;
    const manual=!!preferred?.(file),prior=index.get(key);
    if(prior&&prior.manual!==manual){
     if(manual)index.set(key,{path,key,file,manual});
@@ -106,29 +109,55 @@
   }
   return raw.replace(/\s+#.*$/,'').trim();
  }
- function captions(text){
-  const result=new Map();
-  let parent=-1,child=-1;
+ const labelText=s=>typeof s==='string'&&s.length<=150&&!/[\0-\x1f]/.test(s)?s.trim():'';
+ // A conflicting name is ambiguous. Never bind a caption to the next model in disk order.
+ function unique(map,key,value){
+  if(!key||!value)return;
+  map.set(key,map.has(key)&&map.get(key)!==value?'':value);
+ }
+ function captions(text,localize){
+  const result=new Map(),owners=new Map(),titles=[];
+  let parent=-1,child=-1,inList=false,section,listIndent=-1;
   for(const line of text.replace(/^\uFEFF/,'').split(/\r\n?|\n/)){
    const s=line.trim();
    if(!s||s[0]==='#')continue;
    const indent=line.length-line.trimStart().length;
+   if(!indent){
+    inList=/^memorialLobbies\s*:/i.test(s);
+    section=/^memorialLobbies\[(\d+)\]\s*:/i.exec(s)?.[1];
+   }
+   if(inList&&indent&&s.startsWith('-')){
+    if(listIndent<0)listIndent=indent;
+    if(indent===listIndent&&titles.length<4096)titles.push(scalar(/^-\s+name\s*:\s*(.*)$/i.exec(s)?.[1]));
+    continue;
+   }
    if(/^voice\s*:\s*(?:#.*)?$/i.test(s)){parent=indent;child=-1;continue}
    if(indent<=parent)parent=-1;
    if(parent<0)continue;
    if(child<0)child=indent;
    if(indent!==child)continue;
    const at=s.indexOf(':'),key=s.slice(0,at).trim().toLowerCase();
-   if(at<1||!event.test(key))continue;
+   const match=event.exec(key);
+   if(at<1||!match)continue;
+   if(section!==undefined)unique(owners,section,match[1]+'_home');
    const value=scalar(s.slice(at+1).trim());
    if(value)result.set(key,value);
   }
+  titles.forEach((title,i)=>localize(owners.get(String(i)),title));
   return result;
  }
  // The animation supplies exact event names at playback. Prefixes only
  // narrow the candidate set, never match lines by their ordinal number.
  async function mediaIndex(items,issues){
   const byModel=new Map(),byFolder=new Map(),byEvent=new Map(),themes=new Map(),music=new Map();
+  const viewerNames=new Map(),localized=new Map();
+  function record(map,item,key,value){
+   const title=labelText(value);
+   if(!key||!title||title.toLowerCase()===key)return;
+   const old=map.get(key);
+   if(!old)map.set(key,{title,item});
+   else if(old.title!==title)old.title='';
+  }
   function register(row,owner){
    add(byEvent,row.event,row);
    const prefix=event.exec(row.event)?.[1];
@@ -138,9 +167,17 @@
   for(const item of items){
    if(!item.file.size)continue;
    const base=name(item.key),folder=dir(item.key);
+   if(base==='characters.json'){
+    if(item.file.size>2*1024*1024)continue;
+    let rows;
+    try{rows=JSON.parse((await readText(item)).replace(/^\uFEFF/,''))?.characters}
+    catch{continue} // Optional. Some project roots use this filename for unrelated data.
+    if(Array.isArray(rows))for(const row of rows)record(viewerNames,item,labelText(row?.id).toLowerCase(),row?.name);
+    continue;
+   }
    if(/^zh-cn\.ya?ml$/.test(base)){
     try{
-     for(const [key,text] of captions(await readText(item))){
+     for(const [key,text] of captions(await readText(item),(k,v)=>record(localized,item,k,v))){
       register({event:key,text,item,folder:folder.replace(/(?:src\/)?locales\/$/,'')});
      }
     }catch(e){issues.push(item.path+' · '+e.message)}
@@ -167,7 +204,28 @@
     register({event:key,item,lang:'ja',folder});
    }
   }
-  return {byModel,byFolder,byEvent,themes,music};
+  return {byModel,byFolder,byEvent,themes,music,localized,viewerNames};
+ }
+ function sceneName(stem,info,media,keep){
+  const key=stem.toLowerCase(),known=labels[key];
+  const valid=s=>{const v=labelText(s);return v.toLowerCase()===key?'':v};
+  let title=valid(info.title),speaker=valid(info.speaker);
+  const fullName=valid(info.fullName)||known?.fullName||'';
+  // Older sidecars reused the name of a different Shiroko with the same family record.
+  if(key==='shiroko_ridingsuit_home'&&title==='白子＊恐怖（骑行）'){
+   title='';
+   if(speaker==='白子＊恐怖')speaker='';
+  }
+  title||=known?.title||speaker||fullName;
+  if(!known){
+   const localized=media.localized.get(key),row=localized?.title?localized:media.viewerNames.get(key);
+   // Keep the fallback for a later restart without the external index.
+   if(row?.title)keep?.(row.item.file);
+   title||=row?.title||stem;
+  }
+  if(!speaker&&title===known?.title)speaker=known.speaker;
+  speaker||=title.replace(/(?:（[^（）]*）|\([^()]*\))$/,'').trim()||title;
+  return {title,speaker,fullName};
  }
  function dialogue(media,folder,stem,include,keep){
   const voices={},subtitles={};
@@ -252,12 +310,12 @@
    include(image,path);
   }
   const info=lookup[key]||{},id=identifier(entry,ids);
-  const title=info.title||stem;
+  const {title,speaker,fullName}=sceneName(stem,info,media,keep);
   // Use the local hair/eye center for narrow screens. An explicit camera override wins.
   const focus=Number.isFinite(info.offset)?Math.max(0,Math.min(1,info.offset))*3012:
     (globalThis.MemorialFocus?.[key]??1506);
   const descriptor={
-   version:1,id,title,speaker:info.speaker||title,interactive:true,
+   version:1,id,title,speaker,interactive:true,
    model:{kind:'spine',entry:include(entry),atlas:include(atlas)},
    stage:{width:3012,height:1694.25,origin:[1506,1694.25],focus:[focus,800]},
    ...dialogue(media,folder,stem,include,keep)
@@ -266,7 +324,7 @@
   if(track)descriptor.music={path:include(track),volume:1};
   const source=/(?:^|\/)assets\/(?:[^/]+\/)?$/.test(folder)?'viewer':
    /(?:^|\/)l2d\/[^/]+\/$/.test(folder)||media.byFolder.has(folder)?'fish':'local';
-  return {id,title,stem,source,manual:entry.manual,folder:dir(entry.path).slice(0,-1),descriptor,read,
+  return {id,title,fullName,stem,source,manual:entry.manual,folder:dir(entry.path).slice(0,-1),descriptor,read,
    pageCount:pages.length,cnPages:pages.some(p=>/_CN(?:_|\.)/i.test(name(p)))};
  }
  async function scan(files,lookup={},options={}){

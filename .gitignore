@@ -51,6 +51,7 @@
 !/tests/memorial-folders.test.js
 !/tests/memorial-sources.test.js
 !/tests/memorial-index.test.js
+!/tests/memorial-names.test.js
 !/skills/
 !/skills/storylite-package/
 !/skills/storylite-package/SKILL.md

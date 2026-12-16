@@ -1,5 +1,5 @@
 'use strict';
-// Data-only sidecar. The player ships with empty lookup tables.
+// Optional data-only sidecar. Localized display names do not create scenes or cues.
 window.BondCueShape=function(rows){
  let h=2166136261;
  const add=n=>{h=Math.imul(h^n,16777619)};
@@ -68,11 +68,12 @@ window.MemorialIndex=(()=>{
  function parse(input){
   check(object(input)&&input.version===1);
   const catalog=table(input.catalog??{},stem,d=>{
-   check(object(d)&&text(d.title));
-   const row={title:d.title};
-   for(const key of ['speaker','fullName'])if(d[key]!=null){check(text(d[key]));row[key]=d[key]}
+   check(object(d));
+   const row={};
+   for(const key of ['title','speaker','fullName'])if(d[key]!=null){check(text(d[key]));row[key]=d[key].trim()}
    for(const key of ['character','bgm'])if(d[key]!=null){check(int(d[key]));row[key]=d[key]}
    if(d.offset!=null){check(Number.isFinite(d.offset)&&d.offset>=0&&d.offset<=1);row.offset=d.offset}
+   check(Object.keys(row).length);
    return row;
   });
   const focus=table(input.focus??{},stem,n=>{check(Number.isFinite(n)&&n>=0&&n<=3012);return n});

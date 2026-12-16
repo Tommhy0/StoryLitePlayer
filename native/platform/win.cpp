@@ -135,7 +135,7 @@ int run(HINSTANCE inst){
  RegisterClassW(&c);
  if(!test){width=min(width,int(GetSystemMetrics(SM_CXSCREEN)*.9));height=min(width*9/16,int(GetSystemMetrics(SM_CYSCREEN)*.85));}
  RECT r={0,0,width,height};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
- win=CreateWindowW(c.lpszClassName,L"蔚蓝剧场  ·  StoryLite 4.0.0  C++",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,inst,nullptr);
+ win=CreateWindowW(c.lpszClassName,L"蔚蓝剧场  ·  StoryLite 4.0.1  C++",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,inst,nullptr);
  HDC dc=GetDC(win);PIXELFORMATDESCRIPTOR p{};p.nSize=sizeof(p);p.nVersion=1;p.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;p.iPixelType=PFD_TYPE_RGBA;p.cColorBits=32;
  int pf=ChoosePixelFormat(dc,&p);if(!pf||!SetPixelFormat(dc,pf,&p))return 3;
  auto gl=wglCreateContext(dc);if(!gl||!wglMakeCurrent(dc,gl))return 4;

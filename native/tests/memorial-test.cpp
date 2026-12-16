@@ -6,6 +6,8 @@
 #include "audio.h"
 #include <cstdio>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <unordered_set>
 #include <nlohmann/json.hpp>
@@ -16,6 +18,80 @@ int pages=0;
 unsigned sequence=1;
 int64_t triangles=0,draws=0;
 void check(bool ok,const char* reason){ if(!ok) throw std::runtime_error(reason); }
+
+// memorial-test --names <new-directory>. No art, window or preference file
+// is needed: the scanner only looks for a pair of filenames per loose scene.
+void checkNames(const char* output){
+    namespace fs=std::filesystem;
+    using namespace sl;
+    auto root=fs::u8path(output);
+    check(fs::create_directories(root),"pass a new scratch directory");
+    auto write=[&](const std::string& file,const std::string& value){
+        auto p=root/fs::u8path(file);
+        fs::create_directories(p.parent_path());
+        std::ofstream f(p,std::ios::binary);
+        f<<value;f.close();check(bool(f),"fixture");
+    };
+    for(const char* id:{"CH0063_home","CH0063_home_teen","CH0060BG_home","CH0263_home",
+                        "Shiroko_RidingSuit_home","Guest_home","Extra_home","Mystery_home","Duo_home"}){
+        auto base=std::string("models/assets/")+id;
+        write(base+".skel","test");write(base+".atlas.txt","test");
+    }
+    write("metadata/Characters.json",R"json({"characters":[
+        {"id":"ch0063_HOME","name":"히나(수영복)"},{"id":"guest_HOME","name":"Guest"},
+        {"id":"EXTRA_home","name":"新同学(便装)"},{"id":"mystery_home","name":"甲"},
+        {"id":"MYSTERY_home","name":"乙"}]})json");
+    write("metadata/zh-CN.yaml",R"yaml(memorialLobbies:
+  - name: '访客（参观）'
+  - name: "多人"
+memorialLobbies[1]:
+  voice:
+    Duo_MemorialLobby_1: one
+    Mystery_MemorialLobby_2: two
+memorialLobbies[0]:
+  voice:
+    GUEST_MemorialLobby_1: hi
+)yaml");
+    write("metadata/memorial-index.json",R"({"version":1,"catalog":{"ch0063_home":{"title":"随附名称"}}})");
+    write("external/memorial-index.json",R"({"version":1,"catalog":{
+        "CH0063_HOME":{"title":"自选（节日）","fullName":"自选姓名","bgm":41},
+        "CH0060bg_home":{"title":"   "},"ch0263_home":{"title":"CH0263_home"},
+        "shiroko_ridingsuit_home":{"title":"白子＊恐怖（骑行）","speaker":"白子＊恐怖"},
+        "Extra_home":{"title":"另取名","speaker":"说话人"}}})");
+    write("single/memorial.json",R"({"version":1,"id":"manual","title":"自制场景","speaker":"自制角色",
+        "model":{"kind":"spine","entry":"CH0063_home.skel","atlas":"CH0063_home.atlas"}})");
+    write("single/CH0063_home.skel","test");write("single/CH0063_home.atlas","test");
+    const auto models="mem:"+(root/"models").u8string(),meta="mem:"+(root/"metadata").u8string();
+    const auto index=(root/"external/memorial-index.json").u8string(),single=(root/"single").u8string();
+    Memorial m;
+    auto scan=[&](const Strings& roots){mount(roots);m.scan();check(m.error().empty(),"scan");};
+    auto get=[&](const char* id)->const MemItem&{return m.items().at(m.find(id));};
+    scan({index});check(m.items().empty(),"index must not create scenes");
+    scan({models});
+    auto& first=get("CH0063_HOME");
+    check(first.title=="日奈（泳装）"&&first.speaker=="日奈"&&first.fullName=="空崎日奈"&&
+          first.stem=="CH0063_home","first import without an index");
+    check(get("CH0063_home_teen").title=="CH0063_home_teen","no prefix match");
+    scan({models,meta});
+    check(get("ch0063_home").title=="随附名称","bundled index");
+    check(get("guest_home").title=="访客（参观）"&&get("guest_home").speaker=="访客","localized event owner");
+    check(get("extra_home").title=="新同学(便装)"&&get("extra_home").speaker=="新同学","viewer id");
+    check(get("mystery_home").title=="Mystery_home"&&get("duo_home").title=="Duo_home","ambiguous names");
+    for(auto order:{Strings{index,models,meta},Strings{models,meta,index}}){
+        scan(order);
+        auto& v=get("ch0063_home");
+        check(v.title=="自选（节日）"&&v.speaker=="自选"&&v.fullName=="自选姓名"&&v.bgm==41,"external index");
+        check(get("extra_home").speaker=="说话人","explicit speaker");
+        check(get("ch0060bg_home").title=="背景场景"&&get("ch0263_home").title=="白子＊恐怖","placeholder titles");
+        auto& bike=get("shiroko_ridingsuit_home");
+        check(bike.title=="白子（骑行服）"&&bike.speaker=="白子","legacy cycling label");
+        Memorial restored;mount(order);restored.scan();
+        check(restored.items().at(restored.find("ch0063_home")).title==v.title,"restore");
+    }
+    scan({models});check(get("ch0063_home").title=="日奈（泳装）"&&get("guest_home").title=="Guest_home","removed sources");
+    scan({single,index});check(m.items().size()==1&&get("manual").title=="自制场景","package keeps its own title");
+    std::puts("memorial names passed");
+}
 }
 namespace sl {
 #ifdef __ANDROID__
@@ -45,6 +121,7 @@ void mesh(unsigned id,int mode,bool,const Vertex* v,int n,const unsigned short* 
 }
 int main(int argc,char**argv) try {
     using namespace sl;
+    if(argc==3&&std::string(argv[1])=="--names"){checkNames(argv[2]);return 0;}
     if(argc<2) {std::fprintf(stderr,"pass model directory and optional index file\n");return 2;}
     Strings roots={std::string("mem:")+argv[1]};
     if(argc>=3) roots.emplace_back(argv[2]);

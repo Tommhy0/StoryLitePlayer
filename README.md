@@ -1,8 +1,8 @@
-# StoryLite 4.0.0
+# StoryLite 4.0.1
 
 离线剧情播放器。打开本机的剧情与资源目录，即可选集、播放、看出场名单或进入记忆大厅。首次打开时未导入的分类显示「空」。**仓库和安装包只含程序，不附游戏素材、剧本、模型、音乐或字体。**
 
-[下载 4.0.0](https://github.com/Tommhy0/StoryLitePlayer/releases/tag/v4.0.0) · [更新介绍](docs/4.0.0.md) · [操作指南](docs/guide.md) · [资源导入](IMPORT.md) · [性能实测](docs/performance/README.md)
+[下载 4.0.1](https://github.com/Tommhy0/StoryLitePlayer/releases/tag/v4.0.1) · [4.0.0 版本介绍](docs/4.0.0.md) · [操作指南](docs/guide.md) · [资源导入](IMPORT.md) · [性能实测](docs/performance/README.md)
 
 ## 选哪个版本
 
@@ -28,7 +28,7 @@ Windows 64 位选 x64，32 位选 x86。两套程序均提供这两种架构。W
 
 在资源管理或底栏「记忆大厅」中选择「导入记忆大厅」，关联你已有的本地场景目录。轻触播放对话，从头顶滑动或长按可触发摸头。可用动作、语音和字幕取决于导入的文件。
 
-独立观看不需要剧情包。要在好感剧情中切换到对应场景，还需导入与剧情版本相符的 `memorial-index.json`。播放器只提供读取索引和播放演出的功能，仓库不附带角色目录、剧情时序表、取景数据或场景资源。详见 [导入方法](IMPORT.md#记忆大厅)。
+独立观看只需导入场景目录。播放器按完整模型编号显示已知角色和换装的中文名，支持搜索姓名与模型编号。要在好感剧情中切换到对应场景，还需导入与剧情版本相符的 `memorial-index.json`。程序只内置名称译文，不含剧情时序表、取景数据或场景资源。详见 [导入方法](IMPORT.md#记忆大厅)。
 
 网页前端的 Spine 4.2 模块在首次使用时从本地加载。C++ 使用[原生运行库](native/third/spine/SOURCE.md)。运行库版权及使用、分发条件见 [Spine Runtimes 许可](runtime/spine-LICENSE.txt)。如需重建模块，可运行 `npm install --prefix runtime --no-save esbuild@0.28.2 @esotericsoftware/spine-core@4.2.121` 和 `node runtime/spine-build.cjs`。正常使用播放器无需安装 npm 依赖。
 

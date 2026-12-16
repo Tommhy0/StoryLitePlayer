@@ -70,7 +70,7 @@
    for(const p of d.files)requirePath(p,allowed);
   }
   const title=typeof d.title==='string'&&d.title.trim()?d.title.trim():d.id;
-  return {...pack,record,descriptor:d,meta:{kind:'memorial',id:d.id,title}};
+  return {...pack,record,descriptor:{...d,title},meta:{kind:'memorial',id:d.id,title}};
  }
  function api(packs,ready){
   const find=id=>{

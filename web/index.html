@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>StoryLite 4.0.0</title>
+<title>StoryLite 4.0.1</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M4 4L44 24L4 44Z' fill='%2343c6ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="stage.css">
@@ -29,6 +29,7 @@
 <script defer src="cast.js"></script>
 <script defer src="cast-ui.js"></script>
 <script defer src="main-map.js"></script>
+<script defer src="memorial-names.js"></script>
 <script defer src="memorial-index.js"></script>
 <script defer src="bond-stage.js"></script>
 <script defer src="player.js"></script>
@@ -199,7 +200,7 @@
   <details class="guide"><summary>如何导入资源与剧情</summary>
   <p>首次使用选「导入文件夹」，选择包含 Resources、Official 和 Fanmade 的 Library 目录。也可以只选 Resources，再使用「导入文件」添加分卷或二创。</p>
   <p>支持 .slstory、.aap、.aap2。关闭「导入动态立绘」可节省内存和存储。手机请将解压后的文件夹放在本机，保留导入时选择的位置。</p>
-  <p>选「导入记忆大厅」，选择含 assets、audio 和 zh-CN.yaml 的 memorial 目录，或选择 l2d 目录。也可以分次选择模型、配音和字幕目录。模型按需读取，不受「导入动态立绘」开关影响。底栏可直接观看。另导入配套的 memorial-index.json 后，可显示角色名称并在匹配的好感剧情中切入。</p>
+  <p>选「导入记忆大厅」，选择含 assets、audio 和 zh-CN.yaml 的 memorial 目录，或选择 l2d 目录。也可以分次选择模型、配音和字幕目录。模型按需读取，不受「导入动态立绘」开关影响。已识别的场景会自动显示中文名，可从底栏直接观看。另导入配套的 memorial-index.json 后，可在匹配的好感剧情中切入。</p>
   <p>文件只在本机使用。移除条目不会删除源文件。</p></details>
   <footer>首次使用可导入整个 Library 文件夹 · 后续可单独添加剧情</footer>
  </main>

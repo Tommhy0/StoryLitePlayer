@@ -1,6 +1,6 @@
-# StoryLite C++ 4.0.0
+# StoryLite C++ 4.0.1
 
-这里是无 WebView 的 Windows 和 Android 播放器源码。与网页前端共用资源格式，保留主线列表与地图、MomoTalk、活动、二创、出场预览、记忆大厅和本地资源管理。对照和使用步骤见[更新说明](../docs/4.0.0.md)、[操作指南](../docs/guide.md)及[导入教程](../IMPORT.md)。
+这里是无 WebView 的 Windows 和 Android 播放器源码。与网页前端共用资源格式，保留主线列表与地图、MomoTalk、活动、二创、出场预览、记忆大厅和本地资源管理。对照和使用步骤见[4.0.0 版本介绍](../docs/4.0.0.md)、[操作指南](../docs/guide.md)及[导入教程](../IMPORT.md)。
 
 ## 准备
 
