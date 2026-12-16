@@ -41,6 +41,11 @@ out vec2 v_uv;
 
 void main()
 {
+#ifdef GL_ES
+  // Avoid dynamic array indexing on older ES shader compilers.
+  v_uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
+#else
   vec2 positions[3] = vec2[](
     vec2(-1.0, -1.0),
     vec2(3.0, -1.0),
@@ -50,6 +55,7 @@ void main()
 
   gl_Position = vec4(position, 0.0, 1.0);
   v_uv = position * 0.5 + 0.5;
+#endif
 }
 )glsl";
 inline constexpr char PREFILTER_FRAGMENT_SHADER[] = R"glsl(
@@ -174,18 +180,29 @@ out vec4 outColor;
 
 float sdTriangle(vec2 point)
 {
+#ifdef GL_ES
+  const vec2 a = vec2(-0.9609375, -0.7265625);
+  const vec2 b = vec2(0.9609375, -0.7265625);
+  const vec2 c = vec2(0.0, 0.9140625);
+#else
   const vec2 vertices[3] = vec2[](
     vec2(-0.9609375, -0.7265625),
     vec2(0.9609375, -0.7265625),
     vec2(0.0, 0.9140625)
   );
+#endif
   float minimumSquaredDistance = 1.0e20;
   bool inside = true;
 
   for (int index = 0; index < 3; index++)
   {
+#ifdef GL_ES
+    vec2 start = index == 0 ? a : (index == 1 ? b : c);
+    vec2 end = index == 0 ? b : (index == 1 ? c : a);
+#else
     vec2 start = vertices[index];
     vec2 end = vertices[(index + 1) % 3];
+#endif
     vec2 edge = end - start;
     vec2 offset = point - start;
     float progress = clamp(
