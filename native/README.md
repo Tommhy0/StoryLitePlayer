@@ -1,6 +1,12 @@
-# StoryLite C++ 4.0.1
+# StoryLite C++ 4.0.2
 
 这里是无 WebView 的 Windows 和 Android 播放器源码。与网页前端共用资源格式，保留主线列表与地图、MomoTalk、活动、二创、出场预览、记忆大厅和本地资源管理。对照和使用步骤见[4.0.0 版本介绍](../docs/4.0.0.md)、[操作指南](../docs/guide.md)及[导入教程](../IMPORT.md)。
+
+## 点击动效
+
+4.0.2 的 Windows 与 Android 原生版共用 BA ClickFX Native。按下时显示光盘、双环和碎片，按住拖动会留下渐隐轨迹。可在设置里关闭「点击动效」。低负载模式和系统关闭动画时会停用光效，按钮和手势仍可操作。
+
+完整效果使用 OpenGL 3.3 或 OpenGL ES 3.0。仅支持旧版 OpenGL 或 OpenGL ES 2.0 的设备沿用轻量效果。程序直接在播放器画面上合成，未点击时不绘制光效。构建时需要支持 C++20 的工具链，播放器主体仍使用 C++17。
 
 ## 准备
 
@@ -51,6 +57,8 @@ $bin = 'native\build\x64'
 $lib = 'D:\Stories\Library'
 $hall = 'D:\Stories\Memorial'
 $idx = 'D:\Stories\Indexes\memorial-index.json'
+& "$bin\clickfx-replay.exe"
+& "$bin\clickfx-gl-test.exe"
 & "$bin\data-test.exe" $lib $idx
 & "$bin\data-test.exe" $lib $idx --last
 & "$bin\data-test.exe" $lib $idx --unlinked

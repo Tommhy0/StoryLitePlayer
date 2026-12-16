@@ -1,11 +1,10 @@
-// Procedural approximation of the two front-end rings, disk, fragments and trail.
-// Batch line/triangle geometry into the existing UI buffer, no extra framebuffer.
+// Compatibility path for older GPUs. The native overlay composites after the UI flush.
 static void shard(float x,float y,float s,float a,Color c){
  float u=s*cosf(a),v=s*sinf(a);
  tri(x+u,y+v,x-u*.5f-v*.866f,y-v*.5f+u*.866f,x-u*.5f+v*.866f,y-v*.5f-u*.866f,c);
 }
 static void touch(){
- if(light||!tapFx){bursts.clear();trail.clear();return;}
+ if(!touchEnabled()||clickfx::ready()){bursts.clear();trail.clear();return;}
  trail.erase(remove_if(trail.begin(),trail.end(),[](const TrailPoint& v){return timer-v.t>.32f;}),trail.end());
  for(size_t i=1;i<trail.size();++i){
   auto& a=trail[i-1];auto& b=trail[i];

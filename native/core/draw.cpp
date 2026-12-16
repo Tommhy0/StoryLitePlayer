@@ -1,4 +1,5 @@
 #include "draw.h"
+#include "clickfx.h"
 #ifdef _WIN32
 #include <windows.h>
 #include <GL/gl.h>
@@ -298,6 +299,7 @@ void label(const string& s,float x,float y,float sz,Color col,int align,float li
  }
 }
 void initGL(){
+ clickfx::attach();
  glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxTex);maxTex=max(256,maxTex);
  glPixelStorei(GL_UNPACK_ALIGNMENT,1);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glEnable(GL_BLEND);
 #ifdef _WIN32
@@ -326,16 +328,18 @@ void initGL(){
 void beginGL(int w,int h){
  scaleUI();
  ww=max(1,w);hh=max(1,h);W=max(1024.f,720.f*ww/hh);H=W*hh/ww;
+ clickfx::resize(ww,hh);
  glViewport(0,0,ww,hh);glClearColor(.91f,.96f,1,1);glClear(GL_COLOR_BUFFER_BIT);
 #ifdef _WIN32
  glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();
 #else
- glUniform2f(res,2.f/W,-2.f/H);
+ glUseProgram(program);glUniform2f(res,2.f/W,-2.f/H);
 #endif
  tick++;pump();
 }
 void presentGL(){
  flush();
+ clickfx::composite();
  while(bytes>budget||cache.size()>192){
   auto old=cache.end();
   for(auto it=cache.begin();it!=cache.end();++it)if(!it->second.pending&&it->second.used+2<tick&&(old==cache.end()||it->second.used<old->second.used))old=it;
@@ -344,6 +348,7 @@ void presentGL(){
  }
 }
 void endGL(){
+ clickfx::detach();
  {lock_guard<mutex> l(gate);stopping=true;}wake.notify_one();if(worker.joinable())worker.join();
  clearSymbols();clearImages();releaseTexture(solid);releaseTexture(atlas);glyphs.clear();
 #ifndef _WIN32

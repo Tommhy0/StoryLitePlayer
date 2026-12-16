@@ -1,4 +1,5 @@
 #include "app.h"
+#include "clickfx.h"
 #include "draw.h"
 #include "audio.h"
 #include "fx.h"
@@ -31,10 +32,12 @@ static future<void> scan;
 static int tab=0,book=-1,episode=-1,currentMem=-1,modal=0;
 static bool playing=false,viewer=false,autoRun=false,hideUI=false,down=false,drag=false,pat=false,skip=false;
 static float scroll=0,limit=0,savedScroll=0,pX=-1,pY=-1,downX=0,downY=0,moveStart=0,timer=0,fx=0,age=0,tipTime=0,arrival=0;
-static float clickX=0,clickY=0,clickAge=10,trans=1;
+static float trans=1;
 static int fps=60,speed=31,choice=-1;
 static float pickTime=0;
 static bool silent=false,npc=false,cn=false,light=false,landingMusic=true,animated=true,particles=true,tapFx=true;
+static bool reduced=false;
+static bool touchEnabled(){return tapFx&&!light&&!reduced&&!paused;}
 static float vol[]={.30f,.54f,1.f,.30f};
 
 static J history=J::object();
@@ -146,7 +149,7 @@ void stop(){
  if(loading){scan.wait();loading=false;}if(!started)return;
  stopCast();config(true);clearPortraits();hall.close();audio::shutdown();started=false;
 }
-void pause(bool value){if(!started)return;paused=value;audio::pause(value);invalidate();}
+void pause(bool value){if(!started)return;paused=value;if(value)clearPointerFX();audio::pause(value);invalidate();}
 void surfaceLost(){down=pat=drag=false;slider=-1;clearPortraits();if(!loading)hall.close();}
 void surfaceRestored(){
  if(!loading&&currentMem>=0){hall.open(currentMem,language,false);if(!clipName.empty())hall.play(clipName);}invalidate();
@@ -293,12 +296,14 @@ int draw(float dt){
  if(fabsf(inertia)>9&&!down){
   dragArea.set(*dragArea.pos+inertia*dt);inertia*=expf(-9*dt);
  }else inertia=0;
- arrival+=dt;clickAge+=dt;tipTime-=dt;
+ arrival+=dt;tipTime-=dt;
+ clickfx::enable(touchEnabled());
  if(loading&&scan.wait_for(chrono::milliseconds(0))==future_status::ready)finishScan();
  if(loading){
   label("正在读取本地目录",W*.5f,H*.5f-38,25,navy,1,0,true);
   label(to_string(fileCount()),W*.5f,H*.5f+14,20,muted,1);
   rect(W*.5f-180,H*.5f+4,360,3,white);rect(W*.5f-40+135*sinf(timer*4),H*.5f+4,80,3,cyan);
+  touch();
   return 32;
  }
  if(loadingCast&&castTask.valid()&&castTask.wait_for(chrono::milliseconds(0))==future_status::ready){
@@ -340,7 +345,7 @@ int draw(float dt){
   float w=min(W-120,length(warning,20)+76);rect((W-w)/2,H-154,w,48,0x162e49ed,7);label(warning,W/2,H-143,20,white,1,w-36);
  }
  touch();
- if(searchActive||loadingCast||hall.preparing()||memTarget>=0||inertia||pumping()||(!light&&(releaseAge<.17f||optionAge<.3f||sinceScroll<.9f))||(tapFx&&!light&&(clickAge<.72f||!trail.empty()))||arrival<.5f)return interval;
+ if(searchActive||loadingCast||hall.preparing()||memTarget>=0||inertia||pumping()||(!light&&(releaseAge<.17f||optionAge<.3f||sinceScroll<.9f))||clickfx::active()||!bursts.empty()||!trail.empty()||arrival<.5f)return interval;
  if(modal)return tipTime>0?120:-1;
  if(viewer||playing){
   if(playing&&db.frame.kind!="chat"&&(light||!animated||db.frame.actors.empty())&&age>2.5f&&!hall.active()&&!autoRun&&db.frame.effect.empty()&&db.frame.waitMs<0&&db.frame.timedMs<0&&age>duration()&&choice<0)return 66;

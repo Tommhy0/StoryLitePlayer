@@ -11,6 +11,7 @@ ninja=shutil.which('ninja') or bin/'ninja.exe'
 dest=r/'dist'
 font=Path(os.environ.get('STORYLITE_FONT',''))
 licenses={'nanosvg':'nanosvg/LICENSE','spine':'spine/LICENSE','webp':'libwebp-1.5.0/COPYING','stb':'stb/LICENSE','json':'nlohmann/LICENSE.MIT','miniaudio':'miniaudio/LICENSE','vorbis':'miniaudio/STB-LICENSE','zlib':'zlib-1.3.1/LICENSE'}
+licenses.update({'ba-click-fx':'ba-click-fx/LICENSE','ba-click-fx-notices':'ba-click-fx/THIRD_PARTY_NOTICES.md'})
 parallel=os.environ.get('SL_JOBS','8')
 def run(*cmd,env=None):
  subprocess.run([str(c) for c in cmd],check=True,env=env)

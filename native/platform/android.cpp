@@ -1,4 +1,5 @@
 #include "app.h"
+#include "clickfx.h"
 #include "draw.h"
 #include "fx.h"
 #include <android_native_app_glue.h>
@@ -55,6 +56,17 @@ struct Env {
         if (attached) game->activity->vm->DetachCurrentThread();
     }
 };
+static void syncMotion(){
+    Env frame;
+    auto e=frame.env;
+    if(!e)return;
+    jclass animator=e->FindClass("android/animation/ValueAnimator");
+    if(failed(e)||!animator)return;
+    jmethodID enabled=e->GetStaticMethodID(animator,"areAnimatorsEnabled","()Z");
+    if(failed(e)||!enabled)return;
+    jboolean active=e->CallStaticBooleanMethod(animator,enabled);
+    if(!failed(e))reducedMotion(!active);
+}
 struct Locals {
     JNIEnv* e;
     bool ok;
@@ -512,17 +524,25 @@ struct Player {
         if (graphics) drop();
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         if (display == EGL_NO_DISPLAY || !eglInitialize(display,nullptr,nullptr)) return false;
-        const EGLint attrs[] = { EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,
+        // Prefer a GLES 3 surface for the full effect. Keep the ES 2 UI path for older GPUs.
+        constexpr EGLint es3Bit = 0x0040; // EGL_OPENGL_ES3_BIT_KHR
+        EGLint attrs[] = { EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,es3Bit,
             EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_DEPTH_SIZE,0,EGL_STENCIL_SIZE,0,EGL_NONE };
         EGLConfig config{};
         EGLint count=0,format=0;
-        if (!eglChooseConfig(display,attrs,&config,1,&count) || !count) return false;
+        for(int version : {3,2}){
+            attrs[3]=version==3?es3Bit:EGL_OPENGL_ES2_BIT;
+            if(!eglChooseConfig(display,attrs,&config,1,&count)||!count)continue;
+            const EGLint ctx[]={EGL_CONTEXT_CLIENT_VERSION,version,EGL_NONE};
+            context=eglCreateContext(display,config,EGL_NO_CONTEXT,ctx);
+            if(context!=EGL_NO_CONTEXT)break;
+            eglGetError();
+        }
+        if(context==EGL_NO_CONTEXT)return false;
         eglGetConfigAttrib(display,config,EGL_NATIVE_VISUAL_ID,&format);
         ANativeWindow_setBuffersGeometry(game->window,0,0,format);
         surface = eglCreateWindowSurface(display,config,game->window,nullptr);
-        const EGLint ctx[] = { EGL_CONTEXT_CLIENT_VERSION,2,EGL_NONE };
-        context = eglCreateContext(display,config,EGL_NO_CONTEXT,ctx);
-        if (surface == EGL_NO_SURFACE || context == EGL_NO_CONTEXT ||
+        if (surface == EGL_NO_SURFACE ||
             !eglMakeCurrent(display,surface,surface,context)) return false;
         eglSwapInterval(display,1);
         initGL();
@@ -554,11 +574,11 @@ struct Player {
         case APP_CMD_TERM_WINDOW: p.drop(); p.update(); break;
         case APP_CMD_RESUME: p.resumed = true; p.update(); break;
         case APP_CMD_PAUSE: p.resumed = false; p.update(); break;
-        case APP_CMD_GAINED_FOCUS: p.focused = true; p.update(); break;
+        case APP_CMD_GAINED_FOCUS: syncMotion(); p.focused = true; p.update(); break;
         case APP_CMD_LOST_FOCUS: p.focused = false; p.update(); break;
         case APP_CMD_WINDOW_RESIZED: case APP_CMD_CONFIG_CHANGED:
         case APP_CMD_WINDOW_REDRAW_NEEDED: case APP_CMD_CONTENT_RECT_CHANGED: p.resize(); break;
-        case APP_CMD_LOW_MEMORY: if (p.graphics) {clearPortraits();clearImages();invalidate();} break;
+        case APP_CMD_LOW_MEMORY: if (p.graphics) {clickfx::enable(false);clearPortraits();clearImages();invalidate();} break;
         }
     }
     static int32_t input(android_app* app, AInputEvent* event) {

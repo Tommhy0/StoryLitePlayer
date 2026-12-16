@@ -71,25 +71,42 @@ static Scroller areaAt(float x,float y){
 static float activeX=-1,activeY=-1,rippleX=-1,rippleY=-1;
 struct Burst{float x,y,t,seed;};
 static vector<Burst> bursts;
-static void pressFX(float x,float y){
- if(!light&&tapFx){
+struct TrailPoint{float x,y,t;};
+static vector<TrailPoint> trail;
+void clearPointerFX(){
+ clickfx::clear();bursts.clear();trail.clear();invalidate();
+}
+void reducedMotion(bool value){
+ if(reduced==value)return;
+ reduced=value;clearPointerFX();
+}
+static void pointerFX(int type,float x,float y){
+ if(type==3){clearPointerFX();return;}
+ if(type==4||!touchEnabled())return;
+ if(clickfx::ready()){clickfx::input(type,x,y,W,H);return;}
+ // Older GL contexts use only the original lightweight geometry path.
+ if(type==0){
   if(bursts.size()>=6)bursts.erase(bursts.begin());
   bursts.push_back({x,y,timer,fmodf(x*.073f+y*.13f+timer*4.f,6.2831853f)});
+  trail.clear();trail.push_back({x,y,timer});
+ }else if(type==1&&down){
+  if(trail.size()>=42)trail.erase(trail.begin());
+  if(trail.empty()||hypotf(x-trail.back().x,y-trail.back().y)>3)trail.push_back({x,y,timer});
  }
- clickX=x;clickY=y;clickAge=0;activeX=x;activeY=y;pressAge=0;releaseAge=10;
+}
+static void pressFX(float x,float y){
+ activeX=x;activeY=y;pressAge=0;releaseAge=10;
  if(!db.clickSound.empty()&&!viewer)audio::effect(db.clickSound,.5f);
 }
 static void response(float x,float y,float w,float h){
- if(light||drag)return;
+ if(light||reduced||drag)return;
  bool held=down&&activeX>=x&&activeX<x+w&&activeY>=y&&activeY<y+h;
  bool released=!down&&releaseAge<.167f&&rippleX>=x&&rippleX<x+w&&rippleY>=y&&rippleY<y+h;
  if(held||released)scaleUI(x+w*.5f,y+h*.5f,1-.05f*(held?ease(pressAge/.167f):1-ease(releaseAge/.167f)));
 }
-struct TrailPoint{float x,y,t;};
-static vector<TrailPoint> trail;
 static float dragSpeed=0,dragStamp=0;
-static bool seekCapture=false;
 void pointer(int type,float x,float y){
+ pointerFX(type,x,y);
  if(loading||paused||memTarget>=0)return;
  int old=locate(pX,pY);pX=x;pY=y;
  if(type==4){if(old!=locate(x,y))invalidate();return;}
@@ -103,8 +120,7 @@ void pointer(int type,float x,float y){
   }
   if(searchActive&&locate(x,y)<0)searchActive=false;
   if(pat)hall.press(x,y);
-  pressFX(x,y);trail.clear();
-  if(!light&&tapFx)trail.push_back({x,y,timer});
+  pressFX(x,y);
   return;
  }
  if(!down)return;
@@ -115,10 +131,6 @@ void pointer(int type,float x,float y){
  }
  if(hypotf(x-downX,y-downY)>9)drag=true;
  if(type==1){
-  if(!light&&tapFx&&drag){
-   if(trail.size()>=42)trail.erase(trail.begin());
-   if(trail.empty()||hypotf(x-trail.back().x,y-trail.back().y)>3)trail.push_back({x,y,timer});
-  }
   if(pat)hall.move(x,y);
   else if(drag&&(modal||(!viewer&&(!playing||db.frame.kind=="chat"||!db.frame.choices.empty())))){
    auto before=*dragArea.pos;
@@ -168,6 +180,7 @@ void inputText(const string& s){
  sideScroll=scroll=0;dirty=true;
 }
 void key(int code){
+ if(code==27)clearPointerFX();
  if(loading){if(code==27)requestExit();return;}
  invalidate();
  if(searchActive){

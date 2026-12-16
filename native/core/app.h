@@ -4,6 +4,8 @@ namespace sl {
 void init(const Strings& sources={});
 void stop();
 void pause(bool);
+void clearPointerFX();
+void reducedMotion(bool reduced);
 void surfaceLost();
 void surfaceRestored();
 void directories(const Strings& paths,bool isMem=false);

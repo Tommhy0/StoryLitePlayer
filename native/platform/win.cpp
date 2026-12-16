@@ -76,6 +76,10 @@ static void appendWide(const wchar_t* value,int len){
  if(n>0)inputText(string(out,n));
 }
 static void pos(int action,LPARAM l){pointer(action,GET_X_LPARAM(l)*W/width,GET_Y_LPARAM(l)*H/height);}
+static void syncMotion(){
+ BOOL enabled=TRUE;
+ if(SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&enabled,0))reducedMotion(!enabled);
+}
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  switch(m){
   case WM_CLOSE:quit=true;return 0;
@@ -89,10 +93,15 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    directories(paths);
    DragFinish(drop);return 0;
   }
-  case WM_LBUTTONDOWN:down=true;SetCapture(h);pos(0,l);return 0;
+  // Win32 promotes the primary touch/pen contact into this same mouse stream.
+  // Listening only once avoids a second burst from compatibility events.
+  case WM_LBUTTONDOWN:if(!down){down=true;SetCapture(h);pos(0,l);}return 0;
   case WM_MOUSEMOVE:pos(down?1:4,l);return 0;
   case WM_LBUTTONUP:if(down){down=false;ReleaseCapture();pos(2,l);}return 0;
   case WM_CAPTURECHANGED:if(down){down=false;pointer(3,0,0);}return 0;
+  case WM_KILLFOCUS:case WM_CANCELMODE:
+   down=false;pointer(3,0,0);if(GetCapture()==h)ReleaseCapture();return 0;
+  case WM_SETTINGCHANGE:case WM_SETFOCUS:syncMotion();break;
   case WM_RBUTTONUP:key(27);return 0;
   case WM_MOUSEWHEEL:wheel(-float(GET_WHEEL_DELTA_WPARAM(w))*0.96f);return 0;
   case WM_CHAR:{
@@ -135,13 +144,13 @@ int run(HINSTANCE inst){
  RegisterClassW(&c);
  if(!test){width=min(width,int(GetSystemMetrics(SM_CXSCREEN)*.9));height=min(width*9/16,int(GetSystemMetrics(SM_CYSCREEN)*.85));}
  RECT r={0,0,width,height};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
- win=CreateWindowW(c.lpszClassName,L"蔚蓝剧场  ·  StoryLite 4.0.1  C++",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,inst,nullptr);
+ win=CreateWindowW(c.lpszClassName,L"蔚蓝剧场  ·  StoryLite 4.0.2  C++",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,inst,nullptr);
  HDC dc=GetDC(win);PIXELFORMATDESCRIPTOR p{};p.nSize=sizeof(p);p.nVersion=1;p.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;p.iPixelType=PFD_TYPE_RGBA;p.cColorBits=32;
  int pf=ChoosePixelFormat(dc,&p);if(!pf||!SetPixelFormat(dc,pf,&p))return 3;
  auto gl=wglCreateContext(dc);if(!gl||!wglMakeCurrent(dc,gl))return 4;
  using VSync=BOOL(WINAPI*)(int);
  auto vsync=(VSync)wglGetProcAddress("wglSwapIntervalEXT");if(vsync)vsync(test?0:1);
- initGL();init(inputs);if(test)audio::mute(true);
+ initGL();syncMotion();init(inputs);if(test)audio::mute(true);
  if(!test){DragAcceptFiles(win,TRUE);ShowWindow(win,SW_SHOW);UpdateWindow(win);}
  using Clock=chrono::steady_clock;auto last=Clock::now(),t0=last;
  // Sleep against an absolute frame deadline. Mouse messages can wake this
