@@ -58,6 +58,10 @@ file(GLOB UI CONFIGURE_DEPENDS core/*.inc core/ui/*.inc core/*.h)
 set_source_files_properties(${ENGINE} platform/android.cpp platform/win.cpp PROPERTIES OBJECT_DEPENDS "${UI}")
 option(STORYLITE_TESTS "Build optional standalone Windows checks" OFF)
 if(STORYLITE_TESTS AND WIN32)
+ # Localized /showIncludes output can leave stale Actor/Frame layouts in
+ # incremental test objects. Track the same header inputs as the player.
+ set_source_files_properties(tests/data-test.cpp tests/data-compile.cpp tests/data-rig.cpp
+                             tests/memorial-test.cpp PROPERTIES OBJECT_DEPENDS "${UI}")
  add_executable(clickfx-replay third/ba-click-fx/tests/replay.cpp)
  add_executable(clickfx-gl-test third/ba-click-fx/tests/gl_test.cpp)
  target_link_libraries(clickfx-replay PRIVATE BA::ClickFX)

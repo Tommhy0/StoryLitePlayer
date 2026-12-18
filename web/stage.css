@@ -23,7 +23,7 @@
 .shadow .skin{filter:brightness(0)}
 .signal .skin{filter:sepia(.27) hue-rotate(155deg) saturate(1.35);opacity:.94;mask-image:repeating-linear-gradient(#000 0 3px,#000b 3px 4px)}
 .low .portrait,.still .portrait,.still .skin{transition:none}
-.mark{position:absolute;top:15%;left:calc(50% + min(21vh,14vw));width:0;height:0;display:flex;align-items:center;justify-content:center;font-size:clamp(38px,9.5vh,116px);pointer-events:none}
+.mark{position:absolute;top:0;left:0;z-index:200;opacity:0;width:0;height:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .mark>span{position:absolute;flex:none;opacity:0;background-image:var(--media3,none);background-repeat:no-repeat}
 #stage.typing #dialogue i{visibility:hidden}
 #dialogue i{animation:advance .66s ease-in-out infinite alternate}
@@ -73,13 +73,11 @@
  #actor.group{--unit:min(80vh,97vw);--floor:19vh}
  #actor .skin{mask-image:linear-gradient(#000 82%,transparent)}
  #actor .signal .skin{mask-image:repeating-linear-gradient(#000 0 3px,#000b 3px 4px),linear-gradient(#000 82%,transparent);mask-composite:intersect}
- #actor .mark{font-size:clamp(36px,14vw,74px);top:9%}
  #actor.crowd .portrait.dim{filter:brightness(.55)}
 }
 @media(max-aspect-ratio:3/4){
  #actor.group .portrait.center{--floor:31vh}
  #actor.group .gesture{margin-left:calc(var(--side)*1.6vw)}
- #actor.group .portrait:not(.center) .mark{left:calc(50% + clamp(-13vw,var(--side)*13vw,13vw));font-size:clamp(32px,11vw,65px)}
 }
 @media(max-width:650px){
  #controls{margin:6px;padding:0 10px}

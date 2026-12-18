@@ -29,7 +29,23 @@ void mesh(unsigned id,int,bool,const Vertex* v,int n,const unsigned short* indic
     for(int i=0;i<n;++i)if(!std::isfinite(v[i].x)||!std::isfinite(v[i].y))throw std::runtime_error("invalid positions");
     ++meshes;
 }
+static void checkEmotionLayout(){
+    Actor a;a.emote="Exclaim";
+    std::vector<EmotionAnchor> row;
+    for(int n:{5,8,12,16,19})row.push_back({&a,W*n/24-160,130,320,550,.5f,1});
+    for(auto& p:row){
+        auto mark=placeEmotion(p,row);
+        float x=p.left+p.width*.5f;
+        if(mark.x>=x||mark.y>=p.top+p.height*a.headY)throw std::runtime_error("misplaced emote");
+        for(auto& q:row)if(std::abs(mark.x-(q.left+q.width*.5f))<std::abs(mark.x-x))
+            throw std::runtime_error("emote crossed onto a neighbour");
+    }
+    auto mark=placeEmotion(row.front(),row);
+    a.emote="Sigh";
+    if(placeEmotion(row.front(),row).y<=mark.y)throw std::runtime_error("missing clip offset");
+}
 int run(){
+    checkEmotionLayout();
     int good=0,bad=0,blink=0,faces=0;
     for(auto& path:files()){
         auto file=std::filesystem::u8path(path);

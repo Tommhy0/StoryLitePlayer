@@ -295,7 +295,7 @@ struct Step{
 string token(const J& v,std::initializer_list<const char*> values){
     int n=integer(v,-1);return n>=0&&size_t(n)<values.size()?*(values.begin()+n):"";
 }
-J commandLine(const string& raw){
+J commandLine(const string& raw,J& actors){
     J cues=J::array();string text;
     for(size_t pos=0;pos<raw.size();){
         auto end=raw.find('\n',pos);
@@ -315,6 +315,12 @@ J commandLine(const string& raw){
             if(c.size()==1&&c[0]>='1'&&c[0]<='5'&&lower(item(cue,1))=="fx"){
                 cues.push_back(J::array({"hit",c,item(cue,2)}));continue;
             }
+            if(c.size()==1&&c[0]>='1'&&c[0]<='5'&&fallDirection(lower(item(cue,1)))){
+                auto actor=std::find_if(actors.begin(),actors.end(),[&](const J& a){return field(a,"index")==c;});
+                if(actor!=actors.end())(*actor)["action"]=lower(item(cue,1));
+                else cues.push_back(J::array({"fall",c,lower(item(cue,1))}));
+                continue;
+            }
         }
         if(!text.empty())text+='\n';
         text+=s;
@@ -327,10 +333,8 @@ J commandLine(const string& raw){
     return {{"text",text},{"cues",std::move(cues)}};
 }
 void aaScript(J& out,const J& s){
-    auto l=commandLine(field(s,"text"));
     auto& cast=list(get(s,"characters"));auto& light=list(get(s,"highlightedSlotNums"));
     int speaker=integer(get(s,"speakerSlotNum"));
-    l["speaker"]=field(at(cast,speaker),"name");
     J actors=J::array();
     for(size_t i=1;i<cast.size()&&i<=5;++i){
         auto& c=at(cast,i);auto name=field(c,"name");if(name.empty())continue;
@@ -343,8 +347,11 @@ void aaScript(J& out,const J& s){
             {"shape",token(get(c,"shapeOverride"),{"","sig","black","","near"})},
             {"enter",token(get(c,"appear"),{"","al","ar","a"})},{"exit",token(get(c,"appear"),{"","","","","dl","dr","d"})},
             {"effect",get(c,"effect")}};
+        if(auto action=lower(field(c,"action"));fallDirection(action))a["action"]=action;
         actors.push_back(std::move(a));
     }
+    auto l=commandLine(field(s,"text"),actors);
+    l["speaker"]=field(at(cast,speaker),"name");
     l["actors"]=std::move(actors);
     string bg=field(s,"bgFriendlyName");
     l["background"]=bg.empty()?field(s,"bgName"):bg;l["hash"]=get(s,"bgName");
@@ -361,7 +368,9 @@ void aaScript(J& out,const J& s){
         intro["cues"]=J::array();out.push_back(std::move(intro));
         if(field(l,"text").empty()&&get(l,"cues").empty())return;
         l["sound"]="";l["transition"]="";
-        for(auto& a:l["actors"]){a["emote"]="";a["action"]="";a["enter"]="";a["effect"]=0;}
+        auto& keep=l["actors"];
+        keep.erase(std::remove_if(keep.begin(),keep.end(),[](const J& a){return fallDirection(field(a,"action"))!=0;}),keep.end());
+        for(auto& a:keep){a["emote"]="";a["action"]="";a["enter"]="";a["effect"]=0;}
     }
     out.push_back(std::move(l));
 }
@@ -436,6 +445,8 @@ uint32_t signature(const J& rows,uint32_t h=2166136261u){
     }
     return h;
 }
+#include "story_rows.inc"
+#include "fall_fixes.inc"
 struct Program {
     vector<Step> steps;
     int start=-1,storyCount=0;
@@ -492,7 +503,7 @@ struct Program {
         }
         start=head[first];require(start>=0,"章节为空");
     }
-    void story(J rows,const J& cues){
+    void story(J rows,const J& cues,const string& episode){
         require(rows.is_array()&&!rows.empty(),"剧情行为空");
         const bool indexed=!cues.empty()&&integer(get(cues,"length"))==int(rows.size())&&num(get(cues,"shape"))==signature(rows);
         Dict clips;Set join;
@@ -521,6 +532,10 @@ struct Program {
             for(auto& r:get(cues,"repairs"))if(at(r,0)==at(r,1))
                 before[integer(at(r,0))].push_back({item(r,2),integer(at(r,3))});
         }
+        // The memorial index refers to the unmodified file, including its row
+        // numbers. Adapt only after checking that signature.
+        auto fall=legacy::restoreFall(rows,episode);
+        legacy::restoreSelections(rows,episode);
         auto build=[&](auto& self,J& rows,const string& prefix,string active)->std::pair<int,string>{
             int begin=-1,tail=-1;
             vector<int> pending;
@@ -542,6 +557,11 @@ struct Program {
                 if(i==rows.size())break;
                 auto path=prefix+to_string(i);auto ch=clips.find(path);if(ch!=clips.end())active=ch->second;
                 auto& row=rows[i];require(row.is_array()&&row.size()>=2&&at(row,0).is_string());
+                if(item(row,0)=="merged")continue;
+                if(prefix.empty()&&int(i)==fall.index){
+                    int beat=add(Step::Story);append(beat);
+                    steps[beat].raw=std::move(fall.row);
+                }else legacy::adapt(row);
                 int id=add(Step::Story);append(id);
                 steps[id].clip=active;
                 if(indexed&&!active.empty()){
@@ -558,9 +578,12 @@ struct Program {
                         if(b==0)same=branch.second;else if(same!=branch.second)carry=false;
                         // Unresolved exits of this branch rejoin the outer sequence.
                         for(int k=target;k<int(steps.size());++k)
-                            if(steps[k].next<0&&steps[k].links.empty())pending.push_back(k);
-                        choice(id,item(c,0),truth(at(c,2)),branch.first);
-                        if(branch.first<0)pending.push_back(steps[id].links.back());
+                            if(steps[k].next<0)pending.push_back(k);
+                        // A volume choice is the line itself. Only standalone
+                        // authored graphs insert a separate reader reply.
+                        if(truth(at(c,2)))steps[id].choice=int(b);
+                        steps[id].labels.push_back(plain(legacy::cleanText(item(c,0))));
+                        steps[id].links.push_back(branch.first);
                     }
                     if(carry&&!same.empty())active=same;
                     opts.clear();
@@ -615,7 +638,7 @@ struct Program {
             auto p=heads.find(dest);return p==heads.end()||starts.count(dest)?-1:p->second;
         };
         for(auto& r:routes)steps[r.first].next=route(r.second);
-        for(int i=0;i<storyCount;++i)if(steps[i].links.empty()&&steps[i].next<0)steps[i].next=route(resume);
+        for(int i=0;i<storyCount;++i)if(steps[i].next<0)steps[i].next=route(resume);
         start=heads[cue.first];
     }
 };
@@ -673,9 +696,9 @@ struct Reader {
         v.enter=graph?field(a,"enter"):item(a,5);v.action=graph?field(a,"action"):item(a,6);
         if(v.enter=="al")v.enter="left";
         if(v.enter=="ar")v.enter="right";
-        if(v.action=="falldownl"||v.action=="falldownr")v.action="fall";
-        v.exit=graph?field(a,"exit"):"";
-        if(!v.exit.empty()){f.exits.emplace_back(v.key,v.exit);return;}
+        v.action=lower(v.action);
+        v.exit=graph?lower(field(a,"exit")):"";
+        if(!v.exit.empty()&&!fallDirection(v.action)){f.exits.emplace_back(v.key,v.exit);return;}
         v.emote=graph?field(a,"emote"):item(a,7);
         v.slot=index;
         if(graph)v.hit=std::clamp(integer(get(a,"effect")),0,3);
@@ -689,15 +712,22 @@ struct Reader {
         const auto& face=meta(v.key,&AssetSet::faces);
         const auto& box=get(face,"box");
         const float width=std::max(1.f,coord(box,2,800)),height=std::max(1.f,coord(box,3,1400));
+        v.widthPx=width;v.heightPx=height;
         if(!custom&&truth(get(face,"motion"))){
             v.rig=resource("rig/"+v.key+".json");v.base=field(face,"base","01");
-            v.widthPx=width;v.heightPx=height;
         }
         constexpr float scale=.34f/550.f;
         v.height=std::clamp(height*scale,.72f,.955f);
         v.lift=std::clamp((-coord(box,1,-height)-height)*scale,-.02f,.035f);
         v.origin=std::clamp(coord(box,0,-width/2)/width+.5f,-.09f,.09f);
-        const auto& patch=get(get(face,"parts"),v.face);
+        // Use the same face centre on every expression, including the unpatched base.
+        const auto& parts=get(face,"parts");
+        const auto& ref=get(parts,parts.contains("99")?"99":"02");
+        bool compact=!custom&&coord(ref,2)>0&&coord(ref,2)<.75f*width&&coord(ref,3)>0&&coord(ref,3)<.35f*height;
+        v.headX=std::clamp((compact?coord(ref,0)+coord(ref,2)*.5f:-coord(box,0,-width/2))/width,.12f,.88f);
+        if(compact)v.headY=std::clamp((coord(ref,1)+coord(ref,3)*.5f)/height,.14f,.55f);
+        v.emoteY=std::clamp((-coord(box,1,-height)-1268.f/1.11f)/height,v.headY-.2f,v.headY-.08f);
+        const auto& patch=get(parts,v.face);
         if(!custom&&patch.is_array()&&patch.size()>=4){
             v.patch=resource("face/"+v.key+"-"+v.face);
             v.px=coord(patch,0)/width;v.py=coord(patch,1)/height;
@@ -732,11 +762,15 @@ struct Reader {
         if(s.empty()||s=="0")return 0;
         return s.back()=='3'?3:s.back()=='2'?2:1;
     }
-    static void commands(Frame& f,const J& cues){
+    static void commands(Frame& f,const J& cues,const Frame& previous){
         for(const auto& c:cues){
             auto k=item(c,0);
             if(k=="wait")f.waitMs=std::clamp(std::max(f.waitMs,0)+integer(at(c,1)),0,600000);
             else if(k=="bgshake")f.shake=true;
+            else if(k=="fall"&&f.exits.size()<32){
+                int slot=integer(at(c,1));auto action=lower(item(c,2));
+                if(fallDirection(action))for(auto& a:previous.actors)if(a.slot==slot){f.exits.emplace_back(a.key,action);break;}
+            }
             else if(k=="clearst"){f.screen.clear();f.captions.clear();}
             else if(k=="hidemenu"||k=="showmenu")f.menu=k=="showmenu";
             else if(k=="fx")f.touch=lower(item(c,1))=="aronatouch";
@@ -792,7 +826,7 @@ struct Reader {
         f.shake=truth(get(fx,"shake"));f.touch=truth(get(fx,"touch"));
         if(fx.contains("wait"))f.waitMs=std::clamp(integer(get(fx,"wait")),0,600000);
         auto& z=get(fx,"zoom");if(z.is_array())zoom(f,coord(z,0),coord(z,1),coord(z,2),integer(at(z,3)));
-        if(graph)commands(f,get(line,"cues"));
+        if(graph)commands(f,get(line,"cues"),prev);
         if(truth(get(fx,"popup")))f.popup=resource("popups/"+field(fx,"popup"));
         if(truth(get(fx,"bgEffect"))){
             auto id=field(fx,"bgEffect");f.effect=alias(id,&AssetSet::effects,id);
@@ -805,16 +839,19 @@ struct Reader {
                 f.panSec=float(std::clamp(num(get(pan,"ScrollTime"))*.001,.001,60.));
             }
         }
-        if(f.kind=="fx"&&f.waitMs<0&&f.screen.empty()&&f.popup.empty()&&!f.touch)
-            f.waitMs=f.zoomMs?f.zoomMs:f.shake?380:fx.contains("t")?f.transitionMs:80;
         if(!graph){
             const auto& exits=get(fx,"exit");
             if(exits.is_object())for(auto it=exits.begin();it!=exits.end();++it)
-                if(it->is_string()&&f.exits.size()<32)f.exits.emplace_back(it.key(),str(*it));
+                if(it->is_string()&&f.exits.size()<32)f.exits.emplace_back(it.key(),lower(str(*it)));
         }
         auto& actors=get(fx,graph?"actors":"slots");
         require(actors.size()<=32,"人物数量超限");
         for(const auto& a:list(actors))actor(f,a,graph,integer(get(fx,"near")));
+        if(f.kind=="fx"&&f.waitMs<0&&f.screen.empty()&&f.popup.empty()&&!f.touch){
+            f.waitMs=std::max({80,f.zoomMs,f.shake?380:0,fx.contains("t")?f.transitionMs:0});
+            for(const auto& exit:f.exits)if(fallDirection(exit.second))f.waitMs=std::max(f.waitMs,fallMs);
+            for(const auto& a:f.actors)if(fallDirection(a.action))f.waitMs=std::max(f.waitMs,fallMs);
+        }
         bool lit=std::any_of(f.actors.begin(),f.actors.end(),[](const Actor& a){return a.lit;});
         for(auto& a:f.actors){
             a.lit|=!lit;a.order+=a.lit?6:3;
@@ -848,6 +885,7 @@ struct Reader {
             f.bg=previous.bg;f.music=previous.music;f.musicStart=previous.musicStart;
             f.musicEnd=previous.musicEnd;f.musicVolume=previous.musicVolume;
             f.actors=previous.actors;f.screen=previous.screen;f.popup=previous.popup;f.effect=previous.effect;
+            f.actors.erase(std::remove_if(f.actors.begin(),f.actors.end(),[](const auto& a){return fallDirection(a.action)!=0;}),f.actors.end());
             f.zoom=previous.zoom;f.zoomX=previous.zoomX;f.zoomY=previous.zoomY;
             f.captions=previous.captions;f.menu=previous.menu;f.overlay=previous.overlay;
             for(auto& c:f.captions)c.instant=true;
@@ -1050,12 +1088,16 @@ struct Data::Impl {
         auto& ep=book.episodes.at(ei);auto& entry=entries.at(bi);auto& pack=packs.at(entry.pack);
         Program p;p.contact=entry.nickname;p.reader=entry.volume?"老师":pack.reader;
         if(entry.volume){
-            p.story(pack.block("story/"+ep.id+".json"),full&&linked&&!ep.memorial.empty()?get(index,ep.id):nil);
+            p.story(pack.block("story/"+ep.id+".json"),full&&linked&&!ep.memorial.empty()?get(index,ep.id):nil,ep.id);
             auto& cue=entry.chat.at(ei);
             if(full&&!cue.first.empty()){
                 try{p.chat(pack.block("momo/"+book.key+".json"),cue,ep.title);}
                 catch(const std::exception&){ /* The episode remains playable without its chat. */ }
             }
+            // Empty branches fall through to the next story step or the
+            // resumed conversation, both of which are now resolved.
+            for(int i=0;i<p.storyCount;++i)
+                for(int& dest:p.steps[i].links)if(dest<0)dest=p.steps[i].next;
         }else if(pack.version==2)p.graph(pack.block("episode/"+ep.id));
         else if(pack.version==1)p.graph(convertGraph(at(pack.episodes,ei),false));
         else p.graph(convertGraph(readJson(pack.file,true),true));

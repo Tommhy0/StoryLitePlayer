@@ -15,14 +15,14 @@ bool has(std::string_view text,std::string_view pattern){
     auto cmp=[](char a,char b){return (a>='A'&&a<='Z'?a+32:a)==b;};
     return std::search(text.begin(),text.end(),pattern.begin(),pattern.end(),cmp)!=text.end();
 }
-void sprite(Image t,const Emote::Part& part,float x,float y,float scale,float tick){
+void sprite(Image t,const Emote::Part& part,float x,float y,float scale,float tick,float opacity){
     auto& keys=part.keys;
     if(keys.empty()||tick<keys.front().tick)return;
     auto b=std::upper_bound(keys.begin(),keys.end(),tick,[](float n,const Emote::Key& k){return n<k.tick;});
     const auto& from=*(b-1);const auto& to=b==keys.end()?from:*b;
     float p=unit((tick-from.tick)/std::max(.001f,to.tick-from.tick));
     auto lerp=[&](float v,float w){return v+p*(w-v);};
-    float alpha=lerp(from.alpha,to.alpha);if(alpha<=.003f)return;
+    float alpha=lerp(from.alpha,to.alpha)*opacity;if(alpha<=.003f)return;
     x+=scale*lerp(from.x,to.x);y+=scale*lerp(from.y,to.y);
     float a=lerp(from.degrees,to.degrees)*tau/360,cs=std::cos(a),sn=std::sin(a);
     float w=.5f*scale*part.width*lerp(from.sx,to.sx),h=.5f*scale*part.height*lerp(from.sy,to.sy);
@@ -34,7 +34,7 @@ void sprite(Image t,const Emote::Part& part,float x,float y,float scale,float ti
     static const unsigned short indices[]={0,1,2,2,3,0};
     mesh(t.id,0,false,v,4,indices,6);
 }
-void fallback(const std::string& mark,float x,float y,float age,float size){
+void fallback(const std::string& mark,float x,float y,float age,float size,float opacity){
     if(age>=1.1f)return;
     static const char* const symbols[][2]={
         {"Angry","#"},{"Chat","…"},{"Dot","…"},{"Exclaim","!"},{"Heart","♥"},{"Music","♪"},{"Question","?"},
@@ -44,7 +44,7 @@ void fallback(const std::string& mark,float x,float y,float age,float size){
     for(auto& pair:symbols)if(mark==pair[0]){
         float p=unit(age/.3f)-1;
         size*=.8f*(1+p*p*(2.7f*p+1.7f));
-        float a=unit((1.1f-age)/.22f);
+        float a=unit((1.1f-age)/.22f)*opacity;
         if(size>0){
             label(pair[1],x+1,y-.5f*size+2,size,fade(0x162445cc,a),1,0,true);
             label(pair[1],x,y-.5f*size,size,fade(mark=="Heart"?0xff8caeff:yellow,a),1,0,true);
@@ -190,15 +190,55 @@ void weather(const Frame& f,float age,float t){
 }
 } // namespace
 
-void emotion(const Data& db,const Actor& actor,float x,float y,float age){
-    if(actor.emote.empty()||age<0)return;
-    const auto* anim=db.emote(actor.emote);
-    float size=std::clamp(H*.095f,38.f,116.f),tick=age*60.f;
-    if(!anim||actor.emoteImage.empty()){fallback(actor.emote,x,y,age,size);return;}
-    if(tick>=anim->ticks)return;
-    auto t=image(actor.emoteImage);
-    if(!t.id){if(age>.12f)fallback(actor.emote,x,y,age,size);return;}
-    for(const auto& p:anim->parts)sprite(t,p,x,y,size/200.f,tick);
+// Match web/emotion-layout.js. The library recentred each foreground clip at
+// frame 38. Restore the clip's local centre and the AA Emoticon-to-Char_Pos
+// offset (-224,-1268) before applying the current portrait transform.
+struct EmotePlacement {float x,y,size;};
+static EmotePlacement placeEmotion(const EmotionAnchor& p,const std::vector<EmotionAnchor>& anchors){
+    static constexpr struct {const char* name;int x,y;} centres[]={
+        {"Angry",74,-13},{"Bulb",0,-5},{"Chat",-16,209},{"Dot",-106,32},{"Exclaim",26,-36},
+        {"Heart",-106,34},{"Music",44,-59},{"Question",26,-33},{"Respond",-2,-25},{"Sad",42,62},
+        {"Shy",-106,29},{"Sigh",-40,302},{"Steam",-141,-14},{"Surprise",-9,2},{"Sweat",115,-14},
+        {"Tear",-25,21},{"Think",-104,25},{"Twinkle",-4,-20},{"Upset",-104,32},{"Zzz",59,-16}
+    };
+    const auto& actor=*p.actor;
+    int dx=0,dy=0;
+    for(const auto& c:centres)if(actor.emote==c.name){dx=c.x;dy=c.y;break;}
+    float scale=std::min(p.height/(1.11f*std::clamp(actor.heightPx,1165.f,1545.f)),W*.00072f);
+    float size=200*scale,x=p.left+actor.headX*p.width,head=p.top+actor.headY*p.height;
+    float room=x-size*.75f,right=W-x-size*.75f;
+    for(const auto& q:anchors){
+        float gap=x-(q.left+q.actor->headX*q.width);
+        if(gap>0)room=std::min({room,gap*.43f,gap-size*.87f});
+        else if(gap<0)right=std::min(right,-gap*.43f);
+    }
+    float reach=(224-dx)*scale,shift=std::clamp(std::max(room,-right),-reach,reach);
+    float lift=size?unit((reach-shift)/(.55f*size)):0,y=p.top+actor.emoteY*p.height+dy*scale;
+    x=std::min(x-shift,std::max(W-.75f*size,x-size));
+    y=std::max(size,y-lift*std::max(0.f,y-head+1.55f*size));
+    if(p.angle){
+        float a=p.angle*tau/360,c=std::cos(a),s=std::sin(a);
+        float cx=p.left+p.width*.5f,cy=p.top+p.height*.5f,u=x-cx,v=y-cy;
+        x=cx+c*u-s*v;y=cy+s*u+c*v;
+    }
+    return {x,y,size};
+}
+
+void emotions(const Data& db,const std::vector<EmotionAnchor>& anchors){
+    for(const auto& p:anchors){
+        const auto& actor=*p.actor;
+        if(actor.emote.empty()||p.age<0||p.alpha<=0)continue;
+        const auto* anim=db.emote(actor.emote);
+        float tick=p.age*60.f;
+        if(anim?tick>=anim->ticks:p.age>=1.1f)continue;
+        auto [x,y,size]=placeEmotion(p,anchors);
+        auto t=anim&&!actor.emoteImage.empty()?image(actor.emoteImage):Image{};
+        if(!t.id){
+            if(!anim||actor.emoteImage.empty()||p.age>.12f)fallback(actor.emote,x,y,p.age,size,p.alpha);
+            continue;
+        }
+        for(const auto& part:anim->parts)sprite(t,part,x,y,size/200.f,tick,p.alpha);
+    }
 }
 
 void screenFX(const Frame& f,float age,float time,bool particles){

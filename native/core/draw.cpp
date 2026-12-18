@@ -65,8 +65,13 @@ static void flush(){
  glDrawElements(GL_TRIANGLES,(int)inds.size(),GL_UNSIGNED_SHORT,inds.data());
  verts.clear();inds.clear();
 }
-static float centerX=0,centerY=0,transform=1;
-void scaleUI(float x,float y,float factor){centerX=x;centerY=y;transform=factor;}
+static float centerX=0,centerY=0,transform=1,rotation=0;
+void scaleUI(float x,float y,float factor,float degrees){
+ centerX=x;centerY=y;
+ const float angle=degrees*.01745329252f;
+ transform=degrees?factor*cosf(angle):factor;
+ rotation=degrees?factor*sinf(angle):0;
+}
 void mesh(unsigned id,int mode,bool pma,const Vertex* vs,int n,const unsigned short* idx,int count){
  if(n<=0||count<=0||n>65535)return;
  if(!id)id=solid;
@@ -74,8 +79,9 @@ void mesh(unsigned id,int mode,bool pma,const Vertex* vs,int n,const unsigned sh
  if((unsigned)drawTex!=id||blend!=mix||verts.size()+n>65535)flush();
  drawTex=id;blend=mix;
  size_t start=verts.size();verts.insert(verts.end(),vs,vs+n);
- if(transform!=1)for(size_t i=start;i<verts.size();i++){
-  auto& a=verts[i];a.x=centerX+(a.x-centerX)*transform;a.y=centerY+(a.y-centerY)*transform;
+ if(transform!=1||rotation!=0)for(size_t i=start;i<verts.size();i++){
+  auto& a=verts[i];float x=a.x-centerX,y=a.y-centerY;
+  a.x=centerX+x*transform-y*rotation;a.y=centerY+y*transform+x*rotation;
  }
  for(int i=0;i<count;i++)inds.push_back((unsigned short)(start+idx[i]));
 }

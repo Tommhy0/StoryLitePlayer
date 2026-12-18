@@ -4,6 +4,11 @@
 #include <vector>
 
 namespace sl {
+inline constexpr int fallMs=1783;
+inline int fallDirection(const std::string& cmd){
+    if(cmd=="falldownl"||cmd=="falldownleft")return -1;
+    return cmd=="falldownr"||cmd=="falldownright"||cmd=="fall"?1:0;
+}
 struct Episode {
     std::string id, title, subtitle, memorial, section;
 };
@@ -32,7 +37,9 @@ struct Actor {
     int order = 0;
     std::string face, emoteImage,rig,base;
     float widthPx=800,heightPx=1400;
+    float headX=.5f,headY=.28f,emoteY=.18f; // normalized to the cropped portrait
     int hit = 0, slot = 0;
+    float enterDelay = 0; // seconds until a falling predecessor clears the slot
 };
 struct Emote {
     struct Key {float tick,x,y,degrees,sx,sy,alpha;};

@@ -193,23 +193,36 @@ static bool openModel(int i,bool main){
 static vector<Actor> leaving;
 static int oldCount=0;
 static void frame(const Frame& last,bool rewind=false){
+ float oldAge=age;
  const auto& f=db.frame;age=0;pickTime=0;choice=-1;skip=f.instant||rewind;hideUI=false;
  leaving.clear();oldCount=int(last.actors.size());
+ auto& actors=db.frame.actors;
+ for(auto& a:actors){a.enterDelay=0;if(rewind)a.emote.clear();}
+ if(rewind)actors.erase(remove_if(actors.begin(),actors.end(),[](auto& a){return fallDirection(a.action)!=0;}),actors.end());
  if((f.kind=="chat"&&last.kind!="chat")||(f.kind!="chat"&&!f.choices.empty()))contentScroll=0;
  if(!rewind&&actions&&!light&&f.memorial.empty()&&f.kind!="chat"){
   for(auto a:last.actors){
-   auto& actors=db.frame.actors;
+   if(fallDirection(a.action)||oldAge<a.enterDelay)continue;
+   a.exit="fade";
+   for(auto& target:f.exits)if(target.first==a.key)a.exit=target.second;
    auto found=find_if(actors.begin(),actors.end(),[&](const Actor& item){return a.key==item.key;});
-   if(found!=actors.end()){
-    if(found->enter.empty()&&a.x!=found->x)found->fromX=a.x;
+   if(found!=actors.end()&&(!fallDirection(a.exit)||fallDirection(found->action))){
+    // A fall snapshot can place several copies of one portrait in different slots.
+    if(found->enter.empty()&&!fallDirection(found->action)&&a.x!=found->x)found->fromX=a.x;
     continue;
    }
    if(leaving.size()>=5)break;
-   a.exit="fade";a.action.clear();a.emote.clear();a.fromX=a.x;
-   for(auto& target:f.exits)if(target.first==a.key)a.exit=target.second;
+   a.action.clear();a.emote.clear();a.fromX=a.x;
    if(a.exit!="hide")leaving.push_back(std::move(a));
   }
-  for(auto& a:db.frame.actors)if(a.enter.empty()&&a.x==a.fromX&&none_of(last.actors.begin(),last.actors.end(),[&](auto& before){return a.key==before.key;}))a.enter="fade";
+  for(auto& a:actors){
+   // Compressed rows can contain both an exit and the next arrival.
+   bool replaced=any_of(leaving.begin(),leaving.end(),[&](auto& old){return old.key==a.key&&fallDirection(old.exit);});
+   bool fresh=replaced||none_of(last.actors.begin(),last.actors.end(),[&](auto& old){return a.key==old.key&&!fallDirection(old.action)&&oldAge>=old.enterDelay;});
+   if(!fresh)continue;
+   if(!fallDirection(a.action)&&(replaced||any_of(leaving.begin(),leaving.end(),[&](auto& old){return old.x==a.x&&fallDirection(old.exit);})))a.enterDelay=1.3f;
+   if(a.enter.empty()&&a.x==a.fromX)a.enter="fade";
+  }
  }
  if(last.bg!=f.bg){oldBG=last.bg;trans=0;}
  if(f.kind=="end"){if(book>=0&&episode>=0&&db.error.empty())completed[episodeKey(book,episode)]=true;leave();notify(db.error.empty()?"本话结束":db.error);return;}
@@ -227,10 +240,8 @@ static void frame(const Frame& last,bool rewind=false){
   for(auto& p:f.sounds)if(p!=f.sound)audio::effect(p);
   if(!f.voice.empty())audio::voice(f.voice);
  }
- if(f.kind=="d"&&!f.text.empty()){
-  if(rewind){if(!logLines.empty())logLines.pop_back();}
-  else logLines.push_back((f.speaker.empty()?"":f.speaker+"    ")+f.text);
- }
+ if(!rewind&&f.kind=="d"&&!f.text.empty())
+  logLines.push_back((f.speaker.empty()?"":f.speaker+"    ")+f.text);
  if(!hall.active()){image(f.bg);for(auto& a:f.actors){image(a.image);image(a.patch);image(a.emoteImage);}image(f.popup);}
  if(!light&&!hall.active())warm(db.preload());
  if(f.kind=="s"&&f.bg.empty())uiImage(6);
@@ -249,11 +260,19 @@ static void next(int i=-1){
  if(!playing||choice>=0)return;
  auto old=db.frame;
  if(!db.next(i)){if(i<0&&!old.choices.empty())return;leave();notify(db.error.empty()?"本话结束":db.error);return;}
+ if(old.kind=="q"&&db.books[book].volume&&i>=0&&i<int(old.choices.size()))
+  logLines.push_back("老师    "+old.choices[i]);
  frame(old);
 }
 static void previous(){
  if(!playing)return;auto old=db.frame;autoRun=false;
- if(db.back())frame(old,true);
+ if(!db.back())return;
+ if(old.kind=="d"&&!old.text.empty()&&!logLines.empty())logLines.pop_back();
+ // Do not get stuck replaying an automatic motion just before the dialogue.
+ while(db.frame.kind=="fx"&&db.frame.waitMs>=0&&db.frame.timedMs<0&&!db.frame.touch)
+  if(!db.back())break;
+ if(db.frame.kind=="q"&&db.books[book].volume&&!logLines.empty())logLines.pop_back();
+ frame(old,true);
 }
 static float duration(){return db.frame.kind=="d"&&!hall.active()&&!skip&&!instantText?chars(db.frame.text)/float(speed):0;}
 static void advance(){

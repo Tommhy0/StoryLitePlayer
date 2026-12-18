@@ -91,6 +91,10 @@ function storyRows(ep){
     const music=String(line.music??last[5]);
     const fx={slots:[],se:[],text:line.speed};
     Direction.apply(fx,line,last[7],bg!==last[3]);
+    for(const [cmd,i,action] of line.cues||[])if(cmd==='fall'&&StoryFormat.fallDirection(action)){
+     const old=last[7].slots?.find(s=>s[0]===+i);
+     if(old)(fx.exit??=Object.create(null))[old[1]]=action;
+    }
     if(line.transition)fx.t=[line.transition,['blend','fade','fade_white'].includes(line.transition)?500:1000];
     else if(line.transitionId&&window.transitionNames[line.transitionId])fx.t=window.transitionNames[line.transitionId];
     if(line.sound)fx.se.push([String(line.sound),0]);
@@ -100,7 +104,7 @@ function storyRows(ep){
      const key=stageAssets.faces[k+'@'+face]?k+'@'+face:k;
      if(!stageAssets.faces[key]||!sources.has('cast/'+key.toLowerCase()+'.webp'))continue;
      const index=a.index||i+1;
-     if(a.exit){(fx.exit??=Object.create(null))[key]=a.exit;continue}
+     if(a.exit&&!StoryFormat.fallDirection(a.action)){(fx.exit??=Object.create(null))[key]=a.exit;continue}
      if(a.shape==='near')fx.near=index;
      if(a.emote)fx.se.push(['SFX_Emoticon_Motion_'+a.emote,0]);
      if(a.effect)(fx.hit??={})[index]=a.effect;
@@ -112,7 +116,7 @@ function storyRows(ep){
     rows.push(last);
    }
    if(n.options){
-    const keep=last[7].slots?.map(s=>[...s.slice(0,5),'','','',0]);
+    const keep=last[7].slots?.filter(s=>!StoryFormat.fallDirection(s[6])).map(s=>[...s.slice(0,5),'','','',0]);
     rows.push(['q',n.options.map(o=>[o.text,()=>walk(o.to,last),o.default]),'',last[3],'',last[5],'',{...Direction.inherit(last[7]),slots:keep}]);
     break;
    }

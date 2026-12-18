@@ -161,15 +161,22 @@ async function play(ep,b){
   if(turn!==token)return;
   [storyResult,chatResult]=data;
   if(!storyResult?.length)throw Error();
-  if(cat===1&&!customStory)BondStage.prepare(vol,ep,storyResult);
+  const source=storyResult;
+  storyResult=StoryRows.prepare(source,ep[0]);
+  FallFixes.prepare(source,storyResult,ep[0],theatre.fallMs);
+  if(cat===1&&!customStory)BondStage.prepare(vol,ep,storyResult,source);
   notice.hidden=true;
   if(chat&&chatResult?.groups[chat[0]])startChat(chat[0]);else begin();
  }catch{if(turn===token)error('未能读取「'+ep[2]+'」，请检查播放器文件。')}
  finally{clearTimeout(delay)}
 }
+function standing(slots){
+ return slots?.filter(s=>!theatre.fallDirection(s[6]));
+}
 function paginate(rows){
  const limit=innerWidth<=540||innerHeight<490?54:94;
  return rows.flatMap(row=>{
+  if(row[0]==='merged')return [];
   if(row[0]==='q'){
    const split=[[row[0],row[1].map(([q,ans,def])=>[q,typeof ans==='function'?ans:paginate(ans),def]),...row.slice(2)]];
    BondStage.copy(row,split);return split;
@@ -183,23 +190,28 @@ function paginate(rows){
    parts.push([row[0],rest.slice(0,n),...row.slice(2)]);rest=rest.slice(n);
   }
   parts.push([row[0],rest,...row.slice(2)]);
-  for(const part of parts.slice(1))part[7]={...Direction.inherit(row[7]||{}),slots:row[7]?.slots?.map(s=>[...s.slice(0,5),'','','',s[8]]),near:row[7]?.near};
+  for(const part of parts.slice(1))part[7]={...Direction.inherit(row[7]||{}),slots:standing(row[7]?.slots)?.map(s=>[...s.slice(0,5),'','','',s[8]]),near:row[7]?.near};
   BondStage.copy(row,parts);return parts;
  });
 }
 function begin(){
- inEvent=!!chatData;change('stage');lines=paginate(BondStage.sequence(storyResult));steps=[];pos=0;show();
+ inEvent=!!chatData;change('stage');lines=paginate(FallFixes.expand(BondStage.sequence(storyResult)));steps=[];pos=0;show();
 }
 function setAuto(on){
  auto=on;clearTimeout(timer);$('auto').setAttribute('aria-pressed',on);
  $('auto').textContent=on?'暂停':'自动';if(on)schedule();
 }
+function automaticFx(r){
+ const fx=r[7]||{};
+ return r[0]==='fx'&&!fx.touch&&(fx.wait!=null||!fx.screens?.length&&!fx.popup);
+}
 function schedule(){
  clearTimeout(timer);
  if(view!=='stage'||document.hidden||theatre.settings.open||pos>=lines.length||BondStage.timed())return;
  const r=lines[pos],fx=r[7]||{};
- if(r[0]==='fx'&&!fx.touch&&(fx.wait!=null||!fx.screens?.length&&!fx.popup)){
-  timer=setTimeout(next,fx.wait??(fx.zoom?.[3]||fx.shake&&380||fx.t?.[1]||80));return;
+ if(automaticFx(r)){
+  const falls=Object.values(fx.exit||{}).some(theatre.fallDirection)||fx.slots?.some(s=>theatre.fallDirection(s[6]));
+  timer=setTimeout(next,fx.wait??Math.max(falls?theatre.fallMs:0,fx.zoom?.[3]||0,fx.shake?380:0,fx.t?.[1]||0,80));return;
  }
  if(!auto)return;
  if(r[0]==='q'){
@@ -226,7 +238,7 @@ function undo(){
   const [idx,inserted]=steps.pop();
   if(inserted)lines.splice(idx+1,inserted);
   pos=idx;
- }while(steps.length&&lines[pos][0]==='fx'&&lines[pos][7]?.wait!=null);
+ }while(steps.length&&automaticFx(lines[pos]));
  show(true);
 }
 function answer(i){
@@ -234,13 +246,17 @@ function answer(i){
  clearTimeout(timer);
  const [text,branch]=r[1][i];
  const after=typeof branch==='function'?paginate(branch()):branch;
- const keep=r[7]?.slots?.map(s=>[...s.slice(0,5),'','','',0]);
  choiceTimer=theatre.choose(options,i,()=>{
   choiceTimer=null;
-  const reply=['d',text,customStory?(currentPack.meta.reader||'我'):'老师',r[3],'',r[5],'',{...Direction.inherit(r[7]||{}),slots:keep}];
-  BondStage.copy(r,[reply]);lines.splice(pos+1,0,reply);
-  for(let j=0;j<after.length;j+=2048)lines.splice(pos+2+j,0,...after.slice(j,j+2048));
-  steps.push([pos,after.length+1]);pos++;show();
+  // In official volumes the selection itself is the teacher's line.
+  let inserted=0;
+  if(customStory){
+   const keep=standing(r[7]?.slots)?.map(s=>[...s.slice(0,5),'','','',0]);
+   const reply=['d',text,currentPack.meta.reader||'我',r[3],'',r[5],'',{...Direction.inherit(r[7]||{}),slots:keep}];
+   lines.splice(pos+1,0,reply);inserted++;
+  }
+  for(let j=0;j<after.length;j+=2048)lines.splice(pos+1+inserted+j,0,...after.slice(j,j+2048));
+  steps.push([pos,after.length+inserted]);pos++;show();
  })??null;
 }
 function show(skip=false){

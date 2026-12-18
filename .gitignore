@@ -45,6 +45,7 @@
 !/tests/
 !/tests/formats.test.js
 !/tests/playback.test.js
+!/tests/fall.test.js
 !/tests/cast.test.js
 !/tests/memorial.test.js
 !/tests/memorial-control.test.js

@@ -10,7 +10,7 @@ unsigned uploadPixels(Pixels&& pixels);
 unsigned texture(const std::string& path,int &w,int &h);
 unsigned rgbaTexture(int w,int h,const unsigned char* pixels);
 void releaseTexture(unsigned id);
-void scaleUI(float x=0,float y=0,float factor=1);
+void scaleUI(float x=0,float y=0,float factor=1,float degrees=0);
 void mesh(unsigned id,int mode,bool pma,const Vertex* vertices,int n,const unsigned short *indices,int count);
 using Color=uint32_t; // RGBA, high byte red
 constexpr Color navy=0x2d4664ff, blue=0x148ad9ff, cyan=0x72daffff, pale=0xeaf4ffff, white=0xffffffff, yellow=0xffd340ff;

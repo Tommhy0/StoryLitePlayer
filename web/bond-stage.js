@@ -140,12 +140,12 @@
   session=null;hide(s);s.rig?.dispose();canvas.width=canvas.height=1;
   if(s.bgm)URL.revokeObjectURL(s.bgm);
  }
- function prepare(volume,ep,rows){
+ function prepare(volume,ep,rows,source=rows){
   stop();
   const data=info(volume,ep);
   if(!data||!data.cues.length&&!data.silent||data.length&&rows.length!==data.length)return;
   // Different translations may have different page breaks even under the same episode ID.
-  if(data.shape!=null&&window.BondCueShape?.(rows)!==data.shape)return;
+  if(data.shape!=null&&window.BondCueShape?.(source)!==data.shape)return;
   const s=session={data,...prepareTimeline(rows,data),original:rows,voices:new Set(),waiting:[],voiceTicket:0,
    starts:new WeakMap(),failed:false,frame:0,last:0};
   s.source=MemorySources.find(data.key).catch(()=>null);

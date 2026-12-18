@@ -125,23 +125,47 @@ static float pulse(const initializer_list<pair<float,float>>& keys,float t){
  }
  return prev.second;
 }
-static void drawActor(const Actor& a,int crowd,float dx,float dy,bool exit){
- auto pic=image(a.image);if(!pic.id)return;
+// The mirrored track in web/stage.js uses 60 Hz ticks, vh and degrees.
+struct FallPose {float tick,x,y,angle;};
+static FallPose fallPose(float age){
+ static constexpr FallPose keys[]={
+  {0,0,0,0},{1,.5f,0,.2f},{4,4.5f,0,2.1f},{5,5.3f,0,3.1f},{9,6.9f,0,6.1f},
+  {12,8,0,6.6f},{17,9.3f,0,6.9f},{22,9.7f,0,7},{25,8.8f,0,6.4f},
+  {29,5.8f,0,4.4f},{33,2.7f,0,2},{36,1.6f,0,.6f},{40,1.3f,0,-.2f},{46,1,0,-.6f},
+  {52,.9f,0,-1},{56,.9f,.6f,-1.7f},{60,.9f,2.7f,-2.6f},{63,.9f,5.7f,-3.1f},
+  {65,.9f,8.4f,-3.4f},{67,.9f,12.5f,-3.5f},{69,.9f,19.4f,-1.7f},{71,.9f,29.7f,3.1f},
+  {73,.9f,44.4f,9.6f},{74,.9f,53.5f,13.3f},{75,1.8f,67,17},{76,4.1f,86,20.6f},
+  {78,10.8f,129,27},{81,17.2f,166,33},{107,17.2f,166,42}
+ };
+ float tick=age*107000.f/fallMs;
+ FallPose a=keys[0];
+ for(auto b:keys){
+  if(tick<b.tick){
+   float u=(tick-a.tick)/(b.tick-a.tick);
+   return {tick,a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,a.angle+(b.angle-a.angle)*u};
+  }
+  a=b;
+ }
+ return a;
+}
+static void drawActor(const Actor& a,int crowd,float dx,float dy,float age,bool exit,vector<EmotionAnchor>* marks=nullptr){
  bool motion=actions&&!light;
+ int fall=fallDirection(exit?a.exit:a.action);
+ if(age<0||(!motion&&(exit||fall))||(fall&&age*1000>=fallMs))return;
+ auto pic=image(a.image);if(!pic.id)return;
+ float angle=0;
  float t=motion?unit(age/.375f):1;t=t*t*(3-2*t);
  float base=crowd>2?.89f:crowd>1?.93f:1.f,floor=crowd>2?.02f:crowd>1?.01f:0;
  float h=H*base*a.height,w=h*pic.w/pic.h;
  float cx=W*(a.fromX+(a.x-a.fromX)*t),alpha=1;
  float l=cx-w*(.5f-a.origin)+dx,v=H*(1-floor)-h-H*a.lift*base+dy;
  if(motion){
-  if(exit){
-   bool fall=a.exit.find("fall")!=string::npos;
+  if(exit&&!fall){
    int dir=a.exit=="dl"||a.exit=="left"?-1:a.exit=="dr"||a.exit=="right"?1:0;
-   float u=ease(age/(fall?.62f:dir?.37f:.185f));
+   float u=ease(age/(dir?.37f:.185f));
    if(u>=1)return;
    l+=dir*W*.43f*u;alpha=1-u;
-   if(fall){l+=(a.exit.back()=='l'?-1:1)*H*.12f*u;v+=H*u*u;}
-  }else if(!a.enter.empty()){
+  }else if(!exit&&!a.enter.empty()){
    int dir=a.enter=="left"?1:a.enter=="right"?-1:0;
    alpha=ease(age/(dir?.42f:.235f));l+=dir*W*.45f*(1-alpha);
   }
@@ -153,18 +177,24 @@ static void drawActor(const Actor& a,int crowd,float dx,float dy,bool exit){
   if(a.action=="greeting"||a.action=="nod")v+=H*.01f*pulse({{0.f,0.f},{.21f,5.86f},{.46f,6.94f},{.53f,6.94f},{.84f,.42f},{1.f,0.f}},age/.717f);
   if(a.action=="shake")l+=H*.01f*pulse({{0.f,0.f},{1.f,-2.78f},{2.f,2.78f},{3.f,-.69f},{4.f,.69f},{5.f,-.35f},{6.f,.35f},{7.f,0.f}},age*7/.483f);
   if(a.action=="stiff"&&age<.783f)l-=sinf(age*64.2f)*H*.0049f;
-  if(a.action=="fall")v+=ease(age*1.7f)*H;
+  if(fall){
+   auto p=fallPose(age);
+   l+=fall*H*.01f*p.x;v+=H*.01f*p.y;angle=fall*p.angle;
+  }
   if(a.action=="surprise")v-=sinf(unit(age*3)*3.14f)*28;
  }
  if(a.shape=="close")v-=H*.07f;
  float k=a.shape=="near"?1.17f:a.shape=="far"?.87f:1.f;
  l-=w*(k-1)*.5f;v-=h*((k-1)*.35f-(k>1?.01f:0));h*=k;w*=k;
  Color tint=fade(a.shape=="black"?0x000000ff:a.shape=="sig"?0x87cdfff0:a.lit?white:0x9c9da0ff,alpha);
- if(!portrait(a,l,v,w,h,tint,timer,exit||light||!animated||!rigInstall)){
+ // Rotate the full mesh or both the base and the face around the same pivot.
+ if(angle)scaleUI(l+w*.5f,v+h*.5f,1,angle);
+ if(!portrait(a,l,v,w,h,tint,timer,(exit&&!fall)||light||!animated||!rigInstall)){
   paint(pic,l,v,w,h,tint);
   if(!a.patch.empty())paint(image(a.patch),l+a.px*w,v+a.py*h,a.pw*w,a.ph*h,tint);
  }
- if(actions&&!exit&&!a.emote.empty())emotion(db,a,clamp(l+w*.5f+min(H*.21f,W*.14f),42.f,W-42),clamp(v+h*.15f,72.f,H*.72f),age);
+ if(angle)scaleUI();
+ if(marks)marks->push_back({&a,l,v,w,h,age,alpha,angle});
 }
 static void stage(float dt){
  auto& f=db.frame;
@@ -192,8 +222,11 @@ static void stage(float dt){
  }
  if(trans>=1)oldBG.clear();
  int num=int(f.actors.size());
- if(age<.67f)for(auto& a:leaving)drawActor(a,oldCount,dx,dy,true);
- for(auto& a:f.actors)drawActor(a,num,dx,dy,false);
+ if(age*1000<fallMs)for(auto& a:leaving)drawActor(a,oldCount,dx,dy,age,true);
+ static vector<EmotionAnchor> marks;
+ marks.clear();
+ for(auto& a:f.actors)drawActor(a,num,dx,dy,age-(actions&&!light?a.enterDelay:0),false,actions?&marks:nullptr);
+ emotions(db,marks);
  screenFX(f,age,timer,particles&&!light);
  if(!f.transition.empty()&&trans<1){
   auto& tx=f.transition;

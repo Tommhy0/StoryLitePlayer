@@ -44,6 +44,6 @@
 #status{white-space:pre-wrap;overflow-wrap:anywhere;color:#ae3a25;margin:10px 0}
 .bookcard:enabled:hover,.remove:hover{background:#e3f7ff}
 #stage{background:radial-gradient(ellipse at 73% 15%,#507894,#1c3249)}
-.symbol-mark{position:absolute;top:5%;left:65%;font-size:7vh;font-weight:bold;color:#ffe35d;text-shadow:0 2px 5px #13223b}
+.symbol-mark{position:absolute;opacity:0;font-size:.8em;font-weight:bold;color:#ffe35d;text-shadow:0 2px 5px #13223b}
 #options .choice.recommended{border-left:6px solid var(--yellow)}
 @media(max-width:470px){#shelf main{position:static;overflow:visible;width:92%}.bookrow{gap:2px}.bookcard{padding-left:14px}#shelf footer{font-size:12px}#toShelf{display:block}.menu-bar #homeFull{display:none}}

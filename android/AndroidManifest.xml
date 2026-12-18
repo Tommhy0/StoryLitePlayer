@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.storylite.player" android:versionCode="7" android:versionName="4.0.1">
+    package="app.storylite.player" android:versionCode="8" android:versionName="4.1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <application android:label="StoryLite" android:theme="@style/Theater"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true" android:icon="@drawable/icon"
         android:enableOnBackInvokedCallback="false" android:supportsRtl="false">
         <activity android:name=".TheaterActivity" android:exported="true"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

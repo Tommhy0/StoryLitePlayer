@@ -192,7 +192,7 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE,LPWSTR args,int show){
     RegisterClass(&wc);
     RECT area;SystemParametersInfo(SPI_GETWORKAREA,0,&area,0);
     int width=std::min(1280L,(area.right-area.left)*9/10),height=std::min(760L,(area.bottom-area.top)*9/10);
-    window=CreateWindow(wc.lpszClassName,L"StoryLite 4.0.1  ·  WebView2",WS_OVERLAPPEDWINDOW,
+    window=CreateWindow(wc.lpszClassName,L"StoryLite 4.1.0  ·  WebView2",WS_OVERLAPPEDWINDOW,
         (area.left+area.right-width)/2,(area.top+area.bottom-height)/2,width,height,nullptr,nullptr,app,nullptr);
     if(!window)return 3;
     if(testing)SetTimer(window,1,25000,nullptr);else ShowWindow(window,show);

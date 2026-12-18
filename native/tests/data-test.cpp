@@ -24,7 +24,7 @@ int wmain(int argc,wchar_t** argv){
     if(d.books.empty())return 3;
     if(!d.lobbyMusic.empty()&&sl::read(d.lobbyMusic,0,4).size()!=4)return 4;
     array<int,4> cnt{},done{},cast{};
-    int errors=0,animated=0,emotes=0;
+    int errors=0,animated=0,emotes=0,storyChoices=0,oneChoice=0;
     long long pages=0,talk=0,chatStories=0,marked=0,live=0,animations=0,voice=0,images=0,background=0,sound=0,face=0,music=0,choices=0,retried=0;
     for(int b=0;b<int(d.books.size());++b){
         auto& book=d.books[b];
@@ -43,6 +43,12 @@ int wmain(int argc,wchar_t** argv){
             for(;n<3000&&d.frame.kind!="end";++n){
                 auto& f=d.frame;
                 ++pages;if(!f.choices.empty())++choices;
+                if(book.volume&&f.kind=="q"){
+                    ++storyChoices;if(f.choices.size()==1)++oneChoice;
+                    if(f.choices.empty()||d.next()||d.next(int(f.choices.size()))){
+                        cerr<<"invalid choice gate "<<ep.id<<endl;++errors;break;
+                    }
+                }
                 if(f.kind=="chat"){++talk;sawChat=true;}else sawScene=true;
                 if(!f.memorial.empty()){seen=true;++animations;if(f.clip.empty()){cerr<<"missing clip "<<ep.id<<endl;++errors;}}
                 if(!f.voice.empty())++voice;
@@ -57,10 +63,18 @@ int wmain(int argc,wchar_t** argv){
                 if(n<=3)d.preload();
                 int pick=f.choices.empty()?-1:last?int(f.choices.size()-1):f.defaultChoice>=0?f.defaultChoice:0;
                 auto text=f.text;auto kind=f.kind;
-                bool check=n==1&&kind!="fx";
+                auto labels=f.choices;
+                bool check=(n==1&&kind!="fx")||kind=="q";
                 if(!d.next(pick)){cerr<<"next failed "<<ep.id<<" "<<d.error<<endl;++errors;break;}
                 if(check){
-                    if(!d.back()||d.frame.text!=text||d.frame.kind!=kind||!d.next(pick)){cerr<<"back failed "<<ep.id<<endl;++errors;break;}
+                    if(book.volume&&kind=="q"&&d.frame.kind=="d"&&d.frame.speaker=="老师"&&d.frame.text==labels.at(pick)){
+                        cerr<<"duplicate teacher line "<<ep.id<<endl;++errors;break;
+                    }
+                    auto target=d.frame;
+                    if(!d.back()||d.frame.text!=text||d.frame.kind!=kind||d.frame.choices!=labels||!d.next(pick)||
+                       d.frame.kind!=target.kind||d.frame.text!=target.text||d.frame.choices!=target.choices){
+                        cerr<<"back failed "<<ep.id<<endl;++errors;break;
+                    }
                     ++retried;
                 }
             }
@@ -74,6 +88,7 @@ int wmain(int argc,wchar_t** argv){
     }
     for(int k=0;k<4;++k)cout<<k<<" complete "<<done[k]<<"/"<<cnt[k]<<endl;
     cout<<"animated actors "<<animated<<" emote clips "<<emotes<<endl;
+    cout<<"volume choices "<<storyChoices<<" singleton "<<oneChoice<<endl;
     cout<<"ms "<<now()-start<<" pages "<<pages<<" back "<<retried<<" chat "<<talk<<" chats with story "<<chatStories<<" marked "<<marked<<" memorial "<<live<<" animated "<<animations<<" choices "<<choices<<" images "<<images<<" faces "<<face<<" bg "<<background<<" music "<<music<<" sounds "<<sound<<" voice "<<voice<<" errors "<<errors<<endl;
     return errors?1:0;
 }

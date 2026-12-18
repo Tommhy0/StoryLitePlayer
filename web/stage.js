@@ -337,39 +337,67 @@ window.theatre=(()=>{
   }));
   emoteTracks.set(key,data);return data;
  }
+ let markFrame=0,markCount=0;
  function clearMark(o){
   if(!o.bubble)return;
   for(const a of o.bubble.getAnimations({subtree:true}))a.cancel();
   o.bubble.remove();o.bubble=null;
+  if(--markCount===0){cancelAnimationFrame(markFrame);markFrame=0}
  }
- function bubble(o,key){
+ // Marks share the actor layer but sit above every portrait. Read the actual
+ // transformed skin, including near, gesture, slot moves and mobile offsets.
+ function positionMarks(){
+  markFrame=0;
+  const cast=[...actors.values(),...[...leaving].filter(o=>o.bubble)];
+  if(!cast.some(o=>o.bubble))return;
+  const bounds=root.getBoundingClientRect();
+  const heads=cast.map(o=>{
+   const matrix=leaving.has(o)&&getComputedStyle(o.body).transform;
+   const turn=matrix&&matrix!=='none'?new DOMMatrixReadOnly(matrix):null;
+   return EmotionLayout.project(o.head,o.skin.getBoundingClientRect(),turn);
+  });
+  const opacity=cast.map(o=>o.bubble&&getComputedStyle(o.wrap).opacity);
+  cast.forEach((o,i)=>{
+   if(!o.bubble)return;
+   const {x,y,size}=EmotionLayout.place(o.markKey,heads[i],heads,bounds.width);
+   const style=o.bubble.style;
+   style.transform='translate('+(x-bounds.left)+'px,'+(y-bounds.top)+'px)';
+   style.fontSize=size+'px';style.opacity=opacity[i];
+  });
+  markFrame=requestAnimationFrame(positionMarks);
+ }
+ function bubble(o,key,delayMs=0){
   clearMark(o);
   if(!key||!cfg.cast)return;
-  if(!Object.hasOwn(window.stageEmotions,key)){
-   const mark=document.createElement('div');mark.className='symbol-mark';
-   mark.textContent=['#','…','…','!','♥','♪','?','!!','///','?!','💧','✧','…','?','☀','|||','~','♨','💧','Zzz'][StoryFormat.names.indexOf(key)]||'';
-   o.wrap.append(mark);o.bubble=mark;
-   play(mark,[{transform:'scale(0)'},{transform:'scale(1.2)',offset:.18},{transform:'scale(1)',offset:.32},{opacity:1,offset:.84},{opacity:0}],1100).onfinish=()=>mark.remove();return;
-  }
   const b=document.createElement('div');b.className='mark '+key;
   b.setAttribute('aria-hidden','true');
-  o.wrap.append(b);o.bubble=b;
+  root.append(b);o.bubble=b;o.markKey=key;markCount++;
+  if(!markFrame)markFrame=requestAnimationFrame(positionMarks);
   let animation;
-  for(const part of tracks(key)){
+  if(!Object.hasOwn(window.stageEmotions,key)||!media('ui/emotions.png')){
+   const mark=document.createElement('b');mark.className='symbol-mark';
+   mark.textContent=['#','…','…','!','♥','♪','?','!!','///','?!','💧','✧','…','?','☀','|||','~','♨','💧','Zzz'][StoryFormat.names.indexOf(key)]||'';
+   b.append(mark);
+   animation=play(mark,[{transform:'scale(0)',opacity:1},{transform:'scale(1.2)',offset:.18},{transform:'scale(1)',offset:.32},{opacity:1,offset:.84},{opacity:0}],1100);
+   if(delayMs)animation.effect.updateTiming({delay:delayMs});
+  }else for(const part of tracks(key)){
    const sprite=document.createElement('span');
    sprite.style.cssText=part.css;b.append(sprite);
    animation=play(sprite,part.frames,part.duration,'linear');
+   if(delayMs)animation.effect.updateTiming({delay:delayMs});
   }
-  animation.onfinish=()=>{if(o.bubble===b)clearMark(o)};
+  if(animation)animation.onfinish=()=>{if(o.bubble===b)clearMark(o)};
+  else clearMark(o);
  }
  const actors=new Map(),leaving=new Set();
+ const fallMs=1783,{fallDirection}=StoryFormat;
  // ba-story-player, characterLayer: center offsets are not equally spaced.
  const slotOffsets=[0,-7/24,-1/6,0,1/6,7/24];
  const stageScale=.34/550;
  function create(k){
   const wrap=document.createElement('div'),body=document.createElement('div'),skin=document.createElement('div');
   wrap.className='portrait';body.className='gesture';skin.className='skin';
-  const [x,y,w,h]=stageAssets.faces[k].box;
+  const head=EmotionLayout.head(stageAssets.faces[k]),[x,y,w,h]=head.box;
   // Use the same stage units for each skeleton. Keep unusually cropped files in range.
   wrap.style.setProperty('--height',Math.min(.955,Math.max(.72,h*stageScale)));
   wrap.style.setProperty('--lift',Math.min(.035,Math.max(-.02,(-y-h)*stageScale)));
@@ -378,13 +406,13 @@ window.theatre=(()=>{
   const portrait=img('cast/'+k+'.webp');
   skin.append(portrait.isConnected?portrait.cloneNode():portrait);
   body.append(skin);wrap.append(body);root.append(wrap);
-  return {wrap,body,skin,k};
+  return {wrap,body,skin,k,head};
  }
  function face(o,f,bright){
-  const {skin,k}=o,info=stageAssets.faces[k],box=info.box;
+  const {skin,k}=o,info=stageAssets.faces[k],box=o.head.box;
   skin.dataset.face=f;skin.dataset.bright=+bright;skin.dataset.live=cfg.live?'1':'0';
   if(o.face!==f){
-   o.face=f;const patch=Object.hasOwn(info.parts,f)?info.parts[f]:null;o.patch?.remove();o.patch=null;skin.firstChild.style.opacity='';
+   o.face=f;const patch=Object.hasOwn(info.parts||{},f)?info.parts[f]:null;o.patch?.remove();o.patch=null;skin.firstChild.style.opacity='';
    if(patch){
     const [x,y,w,h]=patch,i=img('face/'+k+'-'+f+'.webp');
     const p=i.isConnected?i.cloneNode():i;p.className='face';
@@ -405,6 +433,30 @@ window.theatre=(()=>{
   if(skin.rig)skin.rig.update(f,bright);
   else portraits.attach(skin,k,f,bright,frozen).catch(()=>{});
  }
+ // Sway, recover, then drop. Ticks at 60 Hz, sizes in vh and angles in
+ // degrees. Mirror the right-hand motion, keeping the same vertical speed.
+ const fallTrack=[
+  [0,0,0,0],[1,.5,0,.2],[4,4.5,0,2.1],[5,5.3,0,3.1],[9,6.9,0,6.1],
+  [12,8,0,6.6],[17,9.3,0,6.9],[22,9.7,0,7],[25,8.8,0,6.4],
+  [29,5.8,0,4.4],[33,2.7,0,2],[36,1.6,0,.6],[40,1.3,0,-.2],[46,1,0,-.6],
+  [52,.9,0,-1],[56,.9,.6,-1.7],[60,.9,2.7,-2.6],[63,.9,5.7,-3.1],
+  [65,.9,8.4,-3.4],[67,.9,12.5,-3.5],[69,.9,19.4,-1.7],[71,.9,29.7,3.1],
+  [73,.9,44.4,9.6],[74,.9,53.5,13.3],[75,1.8,67,17],[76,4.1,86,20.6],
+  [78,10.8,129,27],[81,17.2,166,33],[107,17.2,166,42]
+ ];
+ function removeActor(o){
+  clearMark(o);cancel(o.body);cancel(o.wrap);o.skin.dataset.live='0';o.skin.rig?.dispose();
+  o.wrap.remove();leaving.delete(o);
+ }
+ function fall(o,d){
+  const frames=fallTrack.map(([tick,x,y,r])=>({
+   offset:tick/107,transform:'translate('+d*x+'vh,'+y+'vh) rotate('+d*r+'deg)'
+  }));
+  leaving.add(o);
+  const a=play(o.body,frames,fallMs,'linear');
+  a.effect.updateTiming({fill:'forwards'});
+  a.onfinish=()=>removeActor(o);
+ }
  function act(body,cmd){
   const jump=[[0,0],[.15,-4.08],[.4,-4.45],[.75,-.7],[1,0]];
   let points,ms;
@@ -418,41 +470,60 @@ window.theatre=(()=>{
    const values=cmd==='shake'?[0,-2.78,2.78,-.69,.69,-.35,.35,0]:[0,...Array.from({length:15},(_,i)=>i%2?.49:-.49),0];
    return play(body,values.map(v=>({transform:'translateX('+v+'vh)'})),cmd==='shake'?483:783,'linear');
   }
-  if(cmd?.startsWith('falldown')){
-   const d=cmd.endsWith('l')?-1:1;
-   const fall=play(body,[{transform:'none'},{transform:'translateX('+d*5+'vh) rotate('+d*6+'deg)',offset:.15},{transform:'translate('+d*13+'vh,106vh) rotate('+d*47+'deg)',offset:.66},{transform:'translateY(110vh)'}],1783,'ease-in');
-   fall.effect.updateTiming({fill:'forwards'});
-   return fall;
-  }
  }
  function cast(fx,skip){
   const slots=fx.slots||[],active=new Set(),lit=slots.some(s=>s[8]),motion=cfg.cast&&!skip;
+  // Each row is a complete snapshot. A seek or rapid turn must not leave
+  // an older animation running over a restored or newly arrived portrait.
+  for(const o of leaving)removeActor(o);
+  for(const [key,o] of actors)if(o.arrival){
+   if(o.arrival.currentTime<1300){actors.delete(key);removeActor(o)}
+   o.arrival=null;
+  }
   root.classList.toggle('still',!motion);
+  const falling=[];
+  if(motion&&fx.exit)for(const [key,o] of actors){
+   const d=fallDirection(fx.exit[o.k]);
+   if(!d||slots.some(s=>s[1]===o.k&&fallDirection(s[6])))continue;
+   actors.delete(key);cancel(o.body);cancel(o.wrap);clearMark(o);
+   // Retain the outgoing crop when the new cast changes the group scale.
+   const style=getComputedStyle(o.wrap),height=style.height,bottom=style.bottom;
+   Object.assign(o.wrap.style,{height,bottom});
+   falling.push(o);fall(o,d);
+  }
   const targetKeys=new Set(slots.map(s=>s[1]));
   for(const o of actors.values())if(!targetKeys.has(o.k)){o.skin.dataset.live='0';o.skin.rig?.dispose()}
   const used=new Set();
   for(const s of slots){
    const [i,k,f,p,shape,entry,action,em,hot,order,from]=s;
-   if(!stageAssets.faces[k])continue;
+   const dir=fallDirection(action);
+   if(!stageAssets.faces[k]||dir&&!motion)continue;
    const key=used.has(k)?k+'#'+i:k;used.add(k);active.add(key);
    let o=actors.get(key);const fresh=!o;
    if(!o){o=create(k);actors.set(key,o)}
    const {wrap,body,skin}=o,bright=!lit||!!hot;
    const pos=50+slotOffsets[p]*100;
+   const delayMs=fresh&&!dir&&falling.some(old=>old.k===k||old.pos===pos)?1300:0;
    cancel(body);cancel(wrap);
    if(motion&&fresh&&from&&from!==p&&!entry&&slotOffsets[from]!=null){
-    play(wrap,[{left:(50+slotOffsets[from]*100)+'%'},{left:pos+'%'}],375,'ease-in-out');
+    play(wrap,[{opacity:delayMs?0:1,left:(50+slotOffsets[from]*100)+'%'},{opacity:1,left:pos+'%'}],375,'ease-in-out');
    }else if(motion&&(fresh||entry)){
     const d=entry==='ar'?-1:entry==='al'?1:0;
     play(wrap,[{opacity:0,transform:'translateX(calc(-50% + '+d*45+'vw))'},{opacity:1,transform:'translateX(-50%)'}],d?420:235);
-   }else if(motion&&o.pos!==pos)play(wrap,[{left:o.pos+'%'},{left:pos+'%'}],375,'ease-in-out');
+   }else if(motion&&!dir&&o.pos!==pos)play(wrap,[{left:o.pos+'%'},{left:pos+'%'}],375,'ease-in-out');
    o.pos=pos;wrap.style.left=pos+'%';wrap.style.zIndex=(bright?6:3)-Math.abs(p-3)+Math.max(0,Math.min(20,(order||1)-1))*10;
    if(motion&&fx.hit?.[i])Direction.hit(skin,fx.hit[i]);
    wrap.classList.toggle('center',p===3);
    wrap.style.setProperty('--side',p-3);
    wrap.classList.toggle('dim',!bright);wrap.classList.toggle('near',i===fx.near);
    wrap.classList.toggle('signal',shape==='sig');wrap.classList.toggle('shadow',shape==='black');
-   face(o,f,bright);bubble(o,skip?'':em);if(motion)act(body,action);
+   face(o,f,bright);bubble(o,skip?'':em,delayMs);
+   if(dir){actors.delete(key);fall(o,dir)}
+   else if(motion)act(body,action);
+   if(delayMs)for(const a of wrap.getAnimations({subtree:true})){
+    a.effect.updateTiming({delay:delayMs,fill:'backwards'});
+    if(a.effect.target===wrap)o.arrival=a;
+   }
   }
   root.classList.toggle('crowd',slots.length>1);
   root.classList.toggle('group',slots.length>2);
@@ -463,9 +534,9 @@ window.theatre=(()=>{
    cancel(o.wrap);
    if(!motion||cmd==='hide'||leaving.size>=5)o.wrap.remove();
    else{
-    leaving.add(o.wrap);o.wrap.style.zIndex=0;
-    const a=cmd?.startsWith('falldown')?act(o.body,cmd):play(o.wrap,[{opacity:1,transform:'translateX(-50%)'},{opacity:0,transform:'translateX(calc(-50% + '+d*43+'vw))'}],d?370:185);
-    a.onfinish=()=>{o.wrap.remove();leaving.delete(o.wrap)};
+    leaving.add(o);o.wrap.style.zIndex=0;
+    const a=play(o.wrap,[{opacity:1,transform:'translateX(-50%)'},{opacity:0,transform:'translateX(calc(-50% + '+d*43+'vw))'}],d?370:185);
+    a.onfinish=()=>removeActor(o);
    }
   }
  }
@@ -497,6 +568,7 @@ window.theatre=(()=>{
   Direction.reset();emoteTracks.clear();finishText();bgTicket++;lastBG='';clearTimeout(preload);cancelEffects();clearInterval(fadeTimer);
   for(const s of [voice,...sounds,...players]){release(s);s.gain=0}
   for(const o of actors.values())clearMark(o);
+  for(const o of leaving)removeActor(o);
   track=0;current=-1;portraits.clear();actors.clear();images.clear();leaving.clear();
   root.replaceChildren();bg.replaceChildren();cancel(veil);cancel(bg);redraw=()=>{};
  }
@@ -515,8 +587,9 @@ window.theatre=(()=>{
  function end(){
   Direction.reset();voice.pause();
   for(const o of actors.values())clearMark(o);
+  for(const o of leaving)clearMark(o);
   cancelEffects();song(0);clearTimeout(preload);
   for(const s of sounds)s.pause();
  }
- return {show,reset,end,choose,cueMusic:song,finishText,type,settings,cfg,setLobby,muted(v){muted=v;el('opt-mute').checked=v;syncVolume();describeLobby();syncLobby()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice,lobby}}};
+ return {show,reset,end,choose,cueMusic:song,finishText,type,settings,cfg,fallMs,fallDirection,setLobby,muted(v){muted=v;el('opt-mute').checked=v;syncVolume();describeLobby();syncLobby()},onSettings(open,close){pauseAuto=open;resumeAuto=close},status(){return {track,cache:images.size,music:players[current],sounds,voice,lobby}}};
 })();

@@ -5,16 +5,26 @@ const StoryFormat=(()=>{
  const list=a=>Array.isArray(a)?a:Array.isArray(a?.$values)?a.$values:[];
  const safe=s=>typeof s==='string'&&s.length>0&&s.length<=512&&!/[:\\?#\x00-\x1f]/.test(s)&&!s.split('/').some(x=>!x||x==='.'||x==='..');
  function check(ok,msg){if(!ok)throw Error(msg)}
+ function fallDirection(cmd){
+  const key=typeof cmd==='string'?cmd.toLowerCase():'';
+  if(key==='falldownl'||key==='falldownleft')return -1;
+  return key==='falldownr'||key==='falldownright'||key==='fall'?1:0;
+ }
  const plain=t=>String(t??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/?(?:b|i|color|size|ruby|u)(?:=[^>]*)?>/gi,'');
  const names=['Angry','Chat','Dot','Exclaim','Heart','Music','Question','Respond','Shy','Surprise','Sweat','Twinkle','Upset','Think','Bulb','Sad','Sigh','Steam','Tear','Zzz'];
  const transitions={1408872282:'blend',3854440696:'fade',3868567233:'fade_white',3957412172:'left',1127535352:'right',4152299906:'up',3029168926:'down',3344317924:'tiles',1914875660:'circle'};
- function commands(raw){
+ function commands(raw,actors=[]){
   const cues=[],body=[];
   for(const line of String(raw??'').split(/\r?\n/)){
    const [cmd,...args]=line.trim().split(';'),key=cmd.toLowerCase().slice(1);
    if(!cmd.startsWith('#')){body.push(line);continue}
    if(['wait','bgshake','fx','zmc','clearst','hidemenu','showmenu'].includes(key))cues.push([key,...args]);
    else if(/^[1-5]$/.test(key)&&args[0]?.toLowerCase()==='fx')cues.push(['hit',+key,args[1]]);
+   else if(/^[1-5]$/.test(key)&&fallDirection(args[0])){
+    const actor=actors.find(a=>a.index===+key),action=args[0].toLowerCase();
+    if(actor)actor.action=action;
+    else cues.push(['fall',+key,action]);
+   }
    else if(['st','stm','str'].includes(key)&&args.length>=4)cues.push([key,...args.slice(0,3),args.slice(3).join(';')]);
    else body.push(line);
   }
@@ -28,17 +38,17 @@ const StoryFormat=(()=>{
   const actors=cast.map((c,i)=>!i||!c?.name?null:{
    key:c.name,face:c.faceId,slot:c.endingPos||i,from:c.startingPos||i,index:i,order:c.displayOrder,
    lit:light.length?light.includes(i):i===s.speakerSlotNum,
-   emote:names[c.emoticon],action:['','greeting','falldownl','falldownr','shake','stiff','jump','hophop'][c.action],
+   emote:names[c.emoticon],action:fallDirection(c.action)?c.action.toLowerCase():['','greeting','falldownl','falldownr','shake','stiff','jump','hophop'][c.action],
    shape:['','sig','black','','near'][c.shapeOverride],enter:['','al','ar','a'][c.appear],
    exit:({4:'dl',5:'dr',6:'d'})[c.appear],effect:c.effect
   }).filter(Boolean);
-  const line={...commands(s.text),speaker,actors,background:s.bgFriendlyName||s.bgName||'',hash:s.bgName,music:s.bgmId===999?'':s.bgmId||'',
+  const line={...commands(s.text,actors),speaker,actors,background:s.bgFriendlyName||s.bgName||'',hash:s.bgName,music:s.bgmId===999?'':s.bgmId||'',
    popup:s.popup,bgEffect:s.bgEffect,sound:s.sound,voice:s.voice,lineId:s.LineId,transition:transitions[s.transition],transitionId:s.transition,
    mode:s.isDialogScript===false?'caption':'dialogue'};
   const rows=[];
   if(s.placeText)rows.push({...line,text:plain(s.placeText),mode:'place',voice:'',cues:[]});
   if(line.text||line.cues.length||!rows.length){
-   if(rows.length){line.sound='';line.transition=undefined;line.actors=actors.map(a=>({...a,emote:'',action:'',enter:'',effect:0}))}
+   if(rows.length){line.sound='';line.transition=undefined;line.actors=actors.filter(a=>!fallDirection(a.action)).map(a=>({...a,emote:'',action:'',enter:'',effect:0}))}
    rows.push(line);
   }
   return rows;
@@ -170,6 +180,6 @@ const StoryFormat=(()=>{
   }
   return {meta,blob,json,files,file};
  }
- return {open,graph,validate,aa,names,commands,script,transitions};
+ return {open,graph,validate,aa,names,commands,script,transitions,fallDirection};
 })();
 if(typeof module!=='undefined')module.exports=StoryFormat;

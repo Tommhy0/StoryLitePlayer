@@ -4,7 +4,7 @@
 
 ## 1　下载与安装
 
-在 [4.0.1 发布页](https://github.com/Tommhy0/StoryLitePlayer/releases/tag/v4.0.1) 展开 Assets。普通使用请下载 ZIP 或 APK 文件名中带 StoryLite 的包。Source code 供开发者使用。
+在 [4.1.0 发布页](https://github.com/Tommhy0/StoryLitePlayer/releases/tag/v4.1.0) 展开 Assets。普通使用请下载 ZIP 或 APK 文件名中带 StoryLite 的包。Source code 供开发者使用。
 
 | 想做什么 | 选择 |
 |---|---|
@@ -18,7 +18,7 @@
 Windows 从「设置 → 系统 → 关于 → 系统类型」确认系统位数。可用 PowerShell 的 Get-FileHash 检查下载结果，与发布页 SHA256SUMS.txt 里相同文件名的一行比较。以 64 位原生版为例，在下载目录运行
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\StoryLite-Windows-CPP-x64-v4.0.1.zip
+Get-FileHash -Algorithm SHA256 .\StoryLite-Windows-CPP-x64-v4.1.0.zip
 ~~~
 
 将 ZIP **完整解压**到可写目录。Windows 双击 StoryLite.exe，网页包用 Edge 或 Chrome 打开 web/index.html。Android 在本机安装 APK 后横屏使用。先把 ZIP 内的资源文件解压出来，再导入。
