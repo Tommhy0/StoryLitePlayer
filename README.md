@@ -1,8 +1,26 @@
-# StoryLite 4.1.0
+# StoryLite
+
+<p align="center">
+  <a href="https://github.com/Tommhy0/StoryLitePlayer/stargazers"><img src="badges/stars.svg" alt="GitHub Stars"></a>
+  <a href="https://github.com/Tommhy0/StoryLitePlayer/releases/latest"><img src="badges/version.svg" alt="最新发布版本"></a>
+  <a href="#第一次播放"><img src="badges/offline.svg" alt="OFFLINE"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Tommhy0/StoryLitePlayer/releases/latest"><img src="badges/download.svg" alt="下载程序"></a>
+  <a href="IMPORT.md"><img src="badges/import.svg" alt="资源导入"></a>
+  <a href="docs/guide.md"><img src="badges/guide.svg" alt="操作指南"></a>
+</p>
+
+<p align="center">
+  <a href="#选哪个版本"><img src="badges/windows.svg" alt="WINDOWS"></a>
+  <a href="#选哪个版本"><img src="badges/android.svg" alt="ANDROID"></a>
+  <a href="#选哪个版本"><img src="badges/web.svg" alt="WEB"></a>
+</p>
 
 离线剧情播放器。打开本机的剧情与资源目录，即可选集、播放、看出场名单或进入记忆大厅。首次打开时未导入的分类显示「空」。**仓库和安装包只含程序，不附游戏素材、剧本、模型、音乐或字体。**
 
-[下载 4.1.0](https://github.com/Tommhy0/StoryLitePlayer/releases/tag/v4.1.0) · [4.0.0 版本介绍](docs/4.0.0.md) · [操作指南](docs/guide.md) · [资源导入](IMPORT.md) · [性能实测](docs/performance/README.md)
+[4.0.0 版本介绍](docs/4.0.0.md) · [操作指南](docs/guide.md) · [资源导入](IMPORT.md) · [性能实测](docs/performance/README.md)
 
 ## 选哪个版本
 
