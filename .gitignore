@@ -110,3 +110,8 @@
 !/docs/performance/README.md
 !/docs/performance/*.csv
 !/docs/performance/*.py
+
+# SVGs updated by the README badge workflow.
+!/badges/
+!/badges/stars.svg
+!/badges/version.svg
